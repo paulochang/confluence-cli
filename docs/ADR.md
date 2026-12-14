@@ -10,9 +10,9 @@ Use the v2 API wherever it has the endpoint. Use v1 only where v2 lacks one: CQL
 
 Frequent or noisy uses get their own command with a compact output; everything else goes through `cfl api`. Reason: an agent should never be blocked by a missing command, and a command should exist only where it saves tokens or adds safety.
 
-## 3. Credential source (implemented as a library, not wired to commands yet)
+## 3. Credential source (implemented)
 
-The keychain comes first, filled by `cfl login`. The `CONFLUENCE_URL`, `CONFLUENCE_EMAIL` and `CONFLUENCE_TOKEN` environment variables are only a fallback when there is no keychain login. The token is never written to a file, never passed in argv and never printed. Scoped tokens go through the Atlassian gateway. Reason: the keychain keeps the secret out of shell history and dotfiles, and an environment fallback lets CI and agents run without a login. Confluence answers a wrong or wrong-product token with 403 "caller cannot access Confluence", never 401 (probe 2026-12-14), so the client treats that body as the auth answer: it names the credential source and tries the gateway route.
+The keychain comes first, filled by `cfl login`. The `CONFLUENCE_URL`, `CONFLUENCE_EMAIL` and `CONFLUENCE_TOKEN` environment variables are only a fallback when there is no keychain login. The token is never written to a file, never passed in argv and never printed. `cfl login` verifies the credentials before it saves anything and needs the macOS keychain (there is no file fallback for the token); `cfl check` reports the source of each credential and the route, never a value. Scoped tokens go through the Atlassian gateway. Reason: the keychain keeps the secret out of shell history and dotfiles, and an environment fallback lets CI and agents run without a login. Confluence answers a wrong or wrong-product token with 403 "caller cannot access Confluence", never 401 (probe 2026-12-14), so the client treats that body as the auth answer: it names the credential source and tries the gateway route.
 
 ## 4. Output formats (implemented for help and errors, planned for data)
 

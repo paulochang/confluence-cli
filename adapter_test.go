@@ -84,7 +84,7 @@ var (
 func ctHelpBudget(path []string) int {
 	switch len(path) {
 	case 0:
-		return 1700 // 7c: comment add and label add|remove added 86 bytes over 1600
+		return 1740 // 7c: comment add and label add|remove added 86 bytes over 1600; step 8: +40 for the default config path
 	case 1:
 		return 800
 	}
@@ -346,6 +346,23 @@ func ctLeafList() []ctLeaf {
 			Golden:    true,
 		},
 		{
+			Path:    []string{"check"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("check") },
+			MaxArgs: 0,
+			Kind:    "read",
+			JSON:    true,
+			Golden:  true,
+		},
+		{
+			// With no --token-stdin every generic call is a usage error, so
+			// login sends nothing and saves nothing here; login_test.go
+			// covers the real runs with a fake keychain.
+			Path:    []string{"login"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("login") },
+			MaxArgs: 0,
+			Kind:    "other",
+		},
+		{
 			Path:      []string{"space", "list"},
 			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("space list") },
 			MaxArgs:   0,
@@ -581,6 +598,8 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			f.uploadAttachment(t, w, r, body)
 		case strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.HasSuffix(r.URL.Path, "/label") && (r.Method == "POST" || r.Method == "DELETE"):
 			f.labelWrite(t, w, r, body)
+		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/user/current":
+			w.Write(ctFixture(t, "user-current.json"))
 		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":
 			f.search(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":

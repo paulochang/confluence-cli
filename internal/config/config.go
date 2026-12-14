@@ -6,6 +6,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path"
@@ -48,7 +49,7 @@ const (
 	SourceEnvEmail  Source = "CONFLUENCE_EMAIL (no keychain login)"
 	SourceEnvToken  Source = "CONFLUENCE_TOKEN (no keychain login)"
 	SourceStdin     Source = "stdin"
-	SourceFlag      Source = "flag" // check --url/--email, later
+	SourceFlag      Source = "flag" // check --email (printed as "--email")
 )
 
 // Path is the config file: $CFL_CONFIG or ~/.config/cfl/config.json.
@@ -269,7 +270,7 @@ func Save(c *Config) (string, error) {
 	return p, nil
 }
 
-// SaveLogin is what `cfl login` will do: normalise the URL, store the token in
+// SaveLogin is what `cfl login` does after it verified the credentials: normalise the URL, store the token in
 // the keychain (read back to confirm), then write URL and email to the config
 // file. The keychain comes first, so a failure never leaves a file that points
 // at a missing token. There is no file fallback: without a keychain it fails.
@@ -288,8 +289,27 @@ func SaveLogin(rawURL, email, token string) (path string, err error) {
 	if Keychain == nil {
 		return "", errors.New("no keychain on this system: cfl login needs the macOS keychain (use CONFLUENCE_URL, CONFLUENCE_EMAIL and CONFLUENCE_TOKEN instead)")
 	}
-	if err := Keychain.Set(Origin(u), token); err != nil {
+	acct := Origin(u)
+	prev, perr := Keychain.Get(acct)
+	if perr != nil && !errors.Is(perr, ErrNotFound) {
+		return "", perr
+	}
+	if err := Keychain.Set(acct, token); err != nil {
 		return "", err
 	}
-	return Save(&Config{URL: u, Email: email})
+	p, err := Save(&Config{URL: u, Email: email})
+	if err != nil {
+		// Undo the keychain write so token and file stay a matching pair.
+		var rerr error
+		if perr == nil && prev != "" {
+			rerr = Keychain.Set(acct, prev)
+		} else {
+			rerr = Keychain.Delete(acct)
+		}
+		if rerr != nil {
+			return "", fmt.Errorf("%w (and restoring the previous keychain entry for %s failed: %v)", err, acct, rerr)
+		}
+		return "", err
+	}
+	return p, nil
 }

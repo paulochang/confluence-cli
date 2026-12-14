@@ -7,7 +7,7 @@ metadata:
 
 # cfl
 
-`cfl` is a Confluence Cloud command-line client for agents. Run it directly; credentials are `CONFLUENCE_URL`, `CONFLUENCE_EMAIL`, `CONFLUENCE_TOKEN` (an Atlassian API token). Never put the token on a command line. Every command takes `-h`.
+`cfl` is a Confluence Cloud command-line client for agents. Run it directly. Credentials: a saved `cfl login` first, else `CONFLUENCE_URL`, `CONFLUENCE_EMAIL`, `CONFLUENCE_TOKEN` (an Atlassian API token). `cfl check` verifies them. Never put the token on a command line. Every command takes `-h`.
 
 ## Naming a page
 
@@ -37,6 +37,7 @@ Output is TSV with one header row. Status goes to stderr (`more: --limit 0` when
 
 ## Deep dive
 
+- [references/setup.md](references/setup.md): `cfl login --token-stdin`, `cfl check` and its `--json` fields, credential order and errors. Read it when a command fails with 401/403 or before logging in.
 - [references/reads.md](references/reads.md): all read commands, flags, columns, JSON fields, warnings. Read it to search, list or view precisely.
 - [references/pages-edit.md](references/pages-edit.md): formats, `page create` and `page update` in full. Read it before creating or editing a page body.
 - [references/writes.md](references/writes.md): `page move`, `page delete`, `comment add`, `label add|remove`. Read it before any of these.

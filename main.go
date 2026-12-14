@@ -28,8 +28,7 @@ const (
 	exitUsage   = 2
 )
 
-const rootHelp = `cfl: Confluence Cloud from the command line.
-usage: cfl COMMAND [flags]; COMMAND -h shows its flags.
+const rootHelp = `cfl: Confluence Cloud CLI. usage: cfl COMMAND [flags]; COMMAND -h shows flags
 
 Commands:
   page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
@@ -53,11 +52,12 @@ Commands:
   api get PATH [--max-bytes N]
   api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]
   space list [--type global|personal] [--limit 25] [--json]
+  check [--json] [--url U --email E --token-stdin]
+  login --url U --email E --token-stdin
   version
 
 Environment: CONFLUENCE_URL CONFLUENCE_EMAIL CONFLUENCE_TOKEN CFL_CONFIG
-CONFLUENCE_* count only without a keychain login. CFL_CONFIG: config file
-(default ~/.config/cfl/config.json).
+CONFLUENCE_* only without a login. Config default: ~/.config/cfl/config.json
 `
 
 // usageError is a mistyped command line: exit 2, hint to the right -h.
@@ -108,6 +108,9 @@ type options struct {
 	minor    bool
 	before   string
 	after    string
+	siteURL  optString // check, login: --url
+	email    optString // check, login: --email
+	tokenIn  bool      // check, login: --token-stdin
 }
 
 // clientOptions are the TLS options of every client. Empty in production (the
@@ -124,7 +127,8 @@ type ctx struct {
 	built bool
 }
 
-// api loads the configuration and builds the client once per command.
+// api loads the configuration (a keychain login first, else CONFLUENCE_*) and
+// builds the client once per command.
 func (c *ctx) api() (*client.Client, error) {
 	if !c.built {
 		c.built = true
@@ -150,6 +154,8 @@ var leaves = map[string]leafDef{
 			return nil
 		},
 	},
+	"check":       checkLeaf,
+	"login":       loginLeaf,
 	"space list":  spaceListLeaf,
 	"page view":   pageViewLeaf,
 	"page find":   pageFindLeaf,
@@ -180,6 +186,8 @@ var leaves = map[string]leafDef{
 // trailers are the help lines after the flags, per leaf.
 var trailers = map[string]string{
 	"version":     "Environment: none\n",
+	"check":       checkTrailer,
+	"login":       loginTrailer,
 	"space list":  spaceListTrailer,
 	"page view":   pageViewTrailer,
 	"page find":   pageFindTrailer,

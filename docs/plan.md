@@ -54,6 +54,7 @@ Common: `--json` (one compact line), `--limit N` (0 = all, cap 200 requests), `-
 - Main route is always the keychain: `cfl login --url U --email E --token-stdin` stores URL + email in `~/.config/cfl/config.json` (0600, no secrets, override `CFL_CONFIG`) and the token in the macOS keychain (`/usr/bin/security`, service `cfl`, account = site origin, token via stdin). The token is never written to a file.
 - Fallback only when there is no keychain login: `CONFLUENCE_URL`, `CONFLUENCE_EMAIL`, `CONFLUENCE_TOKEN`. Env never overrides a saved login. No fallback to `JIRA_*`.
 - Errors name the route (`token from keychain (cfl login)` / `token from CONFLUENCE_TOKEN (no keychain login)`), never the value.
+- `login` verifies with one read (v1 `user/current`) before saving, like jira, and fails without a keychain (the token never goes to a file; jira falls back to its 0600 file). `check --json` fields: `site,route,apiUrl,user,accountId,email,emailSource,tokenSource`.
 - Scoped tokens supported like jira: gateway `https://api.atlassian.com/ex/confluence/<cloudId>`, found automatically; `check` shows `route: site|gateway`.
 - 401/403/404/409/3xx/429 errors as in jira; reads retry once on 429/503 (Retry-After <= 10 s), writes never retried.
 

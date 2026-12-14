@@ -137,3 +137,29 @@ func PageURL(origin, webui string) string {
 	}
 	return strings.TrimRight(origin, "/") + "/wiki" + webui
 }
+
+// User is the account behind the credentials, from v1 user/current.
+type User struct {
+	AccountID   string `json:"accountId"`
+	DisplayName string `json:"displayName"`
+	PublicName  string `json:"publicName"`
+}
+
+// Name is the display name, falling back to the public name.
+func (u User) Name() string {
+	if u.DisplayName != "" {
+		return u.DisplayName
+	}
+	return u.PublicName
+}
+
+// CurrentUser reads GET /wiki/rest/api/user/current, the cheapest read that
+// proves the email and token work. Like every request it may switch the
+// client to the gateway route; ask Gateway() afterwards.
+func (c *Client) CurrentUser() (User, error) {
+	var u User
+	if err := c.Do("GET", "/wiki/rest/api/user/current", nil, nil, &u); err != nil {
+		return User{}, err
+	}
+	return u, nil
+}

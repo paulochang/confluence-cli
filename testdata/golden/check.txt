@@ -1,0 +1,8 @@
+$ cfl check
+# exit 0
+# stdout
+site: https://example.atlassian.net
+route: site
+user: Example User (557058:00000000-0000-0000-0000-000000000000)
+login: email from CONFLUENCE_EMAIL (no keychain login), token from CONFLUENCE_TOKEN (no keychain login)
+# stderr
