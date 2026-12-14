@@ -347,6 +347,7 @@ var ctLastBodies []string
 type ctOpts struct {
 	noPersonal  bool
 	foreignNext string // search: the next link of the first page is absolute on this host (a second fake that must stay unrequested)
+	pageBody    string // when set, page 100003 carries this storage body (made up)
 	bigPage     bool   // page 100003 carries ctBigStorage instead of its fixture body (made up: the fixture is under the 32 KB markdown cap)
 
 	usersBulkFails bool // POST /users-bulk answers 500
@@ -573,6 +574,12 @@ func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id s
 			var p map[string]any
 			json.Unmarshal(raw, &p)
 			p["body"].(map[string]any)["storage"].(map[string]any)["value"] = ctBigStorage(t)
+			raw, _ = json.Marshal(p)
+		}
+		if f.opts.pageBody != "" && id == "100003" {
+			var p map[string]any
+			json.Unmarshal(raw, &p)
+			p["body"].(map[string]any)["storage"].(map[string]any)["value"] = f.opts.pageBody
 			raw, _ = json.Marshal(p)
 		}
 		if f.opts.pageStatus != "" && id == "100003" {

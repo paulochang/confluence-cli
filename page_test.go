@@ -19,6 +19,8 @@ func TestPageViewGoldens(t *testing.T) {
 	ctGolden(t, "page_view_partial_failure", "page", "view", "100009", "100999", "EX:No Such Page", "100009", "--format", "raw")
 	ctGolden(t, "page_view_json_multi", "page", "view", "100009", "100005", "--json", "--format", "raw", "--max-bytes", "120")
 	ctGolden(t, "page_view_markdown", "page", "view", "100003")
+	ctGolden(t, "page_view_hybrid", "page", "view", "100009", "--format", "hybrid")
+	ctGolden(t, "page_view_hybrid_body_only", "page", "view", "100005", "--format", "hybrid", "--body-only")
 	ctGolden(t, "page_view_body_only", "page", "view", "100009", "--format", "raw", "--body-only")
 }
 
@@ -136,7 +138,7 @@ func TestPageViewStorageIsNotCutByDefault(t *testing.T) {
 	if strings.Contains(r.Stderr, "body cut") && len(r.Stdout) > defaultMaxBytes+600 {
 		t.Errorf("markdown cap not applied: %d bytes", len(r.Stdout))
 	}
-	if h := ctRunCLI(t, "page", "view", "-h").Stdout; !strings.Contains(h, "markdown default 32768, raw default 0 = no cut") {
+	if h := ctRunCLI(t, "page", "view", "-h").Stdout; !strings.Contains(h, "markdown 32768, else 0 = no cut") {
 		t.Errorf("help: %q", h)
 	}
 }

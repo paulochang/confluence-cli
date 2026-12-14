@@ -26,13 +26,13 @@ Environment: see cfl -h
 `
 
 const pageCreateTrailer = `--parent is a page or folder (id, URL on this site, KEY:Title). An existing
-title in the space is refused. Default --format raw = Confluence storage format (XHTML), unchanged
-(well-formedness checked). --format markdown converts a small subset.
+title in the space is refused. raw (default) = storage format (XHTML), unchanged. hybrid = what page view
+--format hybrid prints. markdown = a small subset.
 ` + pageWriteJSON
 
 const pageUpdateTrailer = `Without --file only the title changes. An unchanged body or title is
 "nothing to do". A live doc needs --expected-version. Edit: page view PAGE
---format raw --body-only > f.xml; edit; update --file f.xml.
+--format hybrid --body-only > f.md; edit; update --format hybrid --file f.md.
 ` + pageWriteJSON
 
 // writeFlags registers the flags every write command has. --dry-run and -n are
@@ -52,7 +52,7 @@ func hiddenFlag(fs *flag.FlagSet, f *flag.Flag) bool {
 
 var pageCreateLeaf = leafDef{
 	short: "create a page from a raw storage body (or markdown)",
-	help: `usage: cfl page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|markdown] [--live] [--apply] [--json]
+	help: `usage: cfl page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|hybrid|markdown] [--live] [--apply] [--json]
 Create a page; a dry run unless --apply.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
@@ -60,7 +60,7 @@ Create a page; a dry run unless --apply.
 		fs.StringVar(&o.space, "space", "", "create at the root of space `KEY`")
 		fs.StringVar(&o.parent, "parent", "", "create under `PAGE` or a folder")
 		fs.StringVar(&o.file, "file", "", "body from `FILE`, or - for stdin")
-		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw or markdown")
+		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw, hybrid or markdown")
 		fs.BoolVar(&o.live, "live", false, "create a live doc")
 		writeFlags(fs, o)
 	},
@@ -70,12 +70,12 @@ Create a page; a dry run unless --apply.
 
 var pageUpdateLeaf = leafDef{
 	short: "change the body or title of a page",
-	help: `usage: cfl page update PAGE [--file F|-] [--format raw|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
+	help: `usage: cfl page update PAGE [--file F|-] [--format raw|hybrid|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
 Update a page; a dry run unless --apply.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
 		fs.StringVar(&o.file, "file", "", "new body from `FILE`, or - for stdin")
-		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw or markdown")
+		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw, hybrid or markdown")
 		fs.Var(&o.ttl, "title", "new title `T`")
 		fs.StringVar(&o.message, "message", "", "version comment `M`")
 		fs.Var(&o.expVer, "expected-version", "refuse unless the page is at version `N`")
@@ -133,9 +133,13 @@ func readPageBody(o *options, hint string) (string, error) {
 		}
 		return text, nil
 	}
-	st, err := convert.MarkdownToStorage(text)
+	conv := convert.MarkdownToStorage
+	if o.format == "hybrid" {
+		conv = convert.FromHybrid
+	}
+	st, err := conv(text)
 	if err != nil {
-		return fail("--file: %s", strings.ReplaceAll(err.Error(), "--format storage", "--format raw"))
+		return fail("--file: %v", err)
 	}
 	return st, nil
 }
@@ -496,8 +500,12 @@ func runPageUpdate(c *ctx, o *options, args []string) error {
 		}
 		return nothingToDo(c, o, reason)
 	}
-	if bodyChanged && o.format == "markdown" {
-		if d := convert.Dropped(cur.Body.Storage.Value, storage); len(d) > 0 {
+	if bodyChanged {
+		dropped := convert.DroppedExact // raw and hybrid: the edit is exact, so a lost code macro counts
+		if o.format == "markdown" {
+			dropped = convert.Dropped // markdown recreates code macros itself
+		}
+		if d := dropped(cur.Body.Storage.Value, storage); len(d) > 0 {
 			fmt.Fprintf(c.err, "warning: update drops %d items: %s\n", len(d), macroList(d))
 		}
 	}
@@ -547,6 +555,9 @@ func macroList(names []string) string {
 	count := map[string]int{}
 	var order []string
 	for _, n := range names {
+		if n == "inline-comment-marker" {
+			n = "inline comment anchor" // stands out: the comment loses its text
+		}
 		if count[n] == 0 {
 			order = append(order, n)
 		}

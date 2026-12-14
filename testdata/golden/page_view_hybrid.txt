@@ -1,0 +1,15 @@
+$ cfl page view 100009 --format hybrid
+# exit 0
+# stdout
+id: 100009
+title: Example Page 4
+type: live
+space: LV
+version: 2
+updated: 2026-11-30
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4
+
+```storage
+<p />
+```
+# stderr

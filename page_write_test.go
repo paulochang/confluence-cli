@@ -1,7 +1,9 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
+	"github.com/paulochang/confluence-cli/internal/convert"
 	"os"
 	"path/filepath"
 	"strings"
@@ -311,7 +313,7 @@ func TestPageUpdateExpectedVersionMismatch(t *testing.T) {
 func TestPageUpdateStale409(t *testing.T) {
 	f := wfile(t, "<p>x</p>")
 	r := ctRunFull(t, ctOpts{putStale: true}, ctGoodToken, "page", "update", "100003", "--file", f, "--format", "raw", "--apply")
-	if r.Code != 1 || r.Writes != 1 || r.Stdout != "" || r.Stderr != "error: page changed: current version is 2; re-read it\n" {
+	if r.Code != 1 || r.Writes != 1 || r.Stdout != "" || !strings.HasSuffix(r.Stderr, "error: page changed: current version is 2; re-read it\n") {
 		t.Errorf("%+v", r)
 	}
 }
@@ -327,10 +329,10 @@ func TestPageUpdateDroppedMacrosWarn(t *testing.T) {
 	if r.Code != 0 || r.Writes != 1 || r.Stderr != want {
 		t.Errorf("apply: %+v", r)
 	}
-	// storage is a passthrough: no markdown, no warning
+	// raw gets the same warning: it says what the edit removes
 	r = ctRunCLI(t, "page", "update", "100005", "--file", wfile(t, "<p>x</p>"), "--format", "raw")
-	if strings.Contains(r.Stderr, "warning") {
-		t.Errorf("storage: %+v", r)
+	if !strings.HasPrefix(r.Stderr, "warning: update drops 16 items: info, toc, expand (x6), image size (x8)\n") {
+		t.Errorf("raw: %+v", r)
 	}
 }
 
@@ -485,5 +487,123 @@ func TestPageViewBodyOnlyUsageErrors(t *testing.T) {
 	r := ctRunCLI(t, "page", "view", "100005", "--body-only")
 	if r.Code != 0 || strings.HasPrefix(r.Stdout, "id:") || !strings.HasSuffix(r.Stdout, "\n") || strings.HasSuffix(r.Stdout, "\n\n") || strings.Contains(r.Stderr, "cut") {
 		t.Errorf("markdown body-only: %+v", r)
+	}
+}
+
+func hybridView(t *testing.T, id string) string {
+	t.Helper()
+	r := ctRunCLI(t, "page", "view", id, "--format", "hybrid", "--body-only")
+	if r.Code != 0 || r.Stderr != "" || strings.HasPrefix(r.Stdout, "id:") {
+		t.Fatalf("view %s: %+v", id, r)
+	}
+	return r.Stdout
+}
+
+// view --body-only then update with no edit is "nothing to do", for every
+// fixture page, in hybrid and in raw.
+func TestHybridAndRawRoundTripIsNothingToDo(t *testing.T) {
+	for _, id := range []string{"100003", "100005", "100007", "100009"} {
+		for _, format := range []string{"hybrid", "raw"} {
+			v := ctRunCLI(t, "page", "view", id, "--format", format, "--body-only")
+			if v.Code != 0 || v.Stdout == "" && id != "100009" {
+				t.Fatalf("%s %s: %+v", id, format, v)
+			}
+			args := []string{"page", "update", id, "--file", wfile(t, v.Stdout), "--format", format, "--apply"}
+			if id == "100009" {
+				args = append(args, "--expected-version", "2")
+			}
+			r := ctRunCLI(t, args...)
+			if r.Code != 0 || r.Writes != 0 || !strings.Contains(r.Stderr, "nothing to do") || strings.Contains(r.Stderr, "drops") {
+				t.Errorf("%s %s: %+v", id, format, r)
+			}
+		}
+	}
+}
+
+func TestHybridEditSendsOnePutWithTheEditedBody(t *testing.T) {
+	old := hybridView(t, "100005")
+	r := ctRunCLI(t, "page", "update", "100005", "--file", wfile(t, "Added line\n\n"+old), "--format", "hybrid", "--apply")
+	if r.Code != 0 || r.Writes != 1 || strings.Contains(r.Stderr, "drops") {
+		t.Fatalf("%+v", r)
+	}
+	orig, err := convert.FromHybrid(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	enc.Encode("<p>Added line</p>" + orig)
+	want := `"value":` + strings.TrimSpace(buf.String())
+	if got := lastBody(t); !strings.HasPrefix(got, "PUT /wiki/api/v2/pages/100005 ") || !strings.Contains(got, want) {
+		t.Errorf("body %.300s\nwant it to contain %.200s", got, want)
+	}
+}
+
+func TestHybridBrokenIslandIsRefusedWithItsLine(t *testing.T) {
+	bad := "intro\n\n```storage\n<p>unclosed\n```\n"
+	for _, args := range [][]string{
+		{"page", "update", "100005", "--file", wfile(t, bad), "--format", "hybrid", "--apply"},
+		{"page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, bad), "--format", "hybrid", "--apply"},
+	} {
+		r := ctRunCLI(t, args...)
+		ctWantUsageError(t, r, "broken island", args)
+		if !strings.Contains(r.Stderr, "line ") {
+			t.Errorf("%v: no line number in %q", args, r.Stderr)
+		}
+	}
+}
+
+func TestInlineCommentAnchorLossIsWarned(t *testing.T) {
+	for _, format := range []string{"hybrid", "markdown"} {
+		r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, "just text\n"), "--format", format)
+		if r.Code != 0 || !strings.Contains(r.Stderr, "inline comment anchor") || strings.Contains(r.Stderr, "inline-comment-marker") {
+			t.Errorf("%s: %+v", format, r)
+		}
+	}
+	// keeping the island that holds the marker keeps the anchor: no such warning
+	old := hybridView(t, "100007")
+	r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, old+"\nTail.\n"), "--format", "hybrid")
+	if strings.Contains(r.Stderr, "inline comment anchor") {
+		t.Errorf("anchor kept but warned: %+v", r)
+	}
+}
+
+func TestHybridCutWarnsNotToUpdate(t *testing.T) {
+	r := ctRunCLI(t, "page", "view", "100003", "--format", "hybrid", "--max-bytes", "200")
+	if !strings.Contains(r.Stderr, "body cut at") || !strings.Contains(r.Stderr, "do not use it for page update") {
+		t.Errorf("%+v", r)
+	}
+}
+
+const codeBody = `<p>Intro</p><ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[x := 1]]></ac:plain-text-body></ac:structured-macro><p>Tail</p>`
+
+// raw and hybrid are exact edits: losing a code macro is reported.
+func TestDeletedCodeMacroWarnsInRawAndHybrid(t *testing.T) {
+	o := ctOpts{pageBody: codeBody}
+	for _, format := range []string{"raw", "hybrid"} {
+		body := "<p>Intro</p><p>Tail</p>"
+		if format == "hybrid" {
+			body = "Intro\n\nTail\n"
+		}
+		r := ctRunFull(t, o, ctGoodToken, "page", "update", "100003", "--file", wfile(t, body), "--format", format)
+		if r.Code != 0 || !strings.Contains(r.Stderr, "warning: update drops 1 items: code\n") {
+			t.Errorf("%s: %+v", format, r)
+		}
+	}
+	// keeping it is silent
+	r := ctRunFull(t, o, ctGoodToken, "page", "update", "100003", "--file", wfile(t, codeBody+"<p>More</p>"), "--format", "raw")
+	if strings.Contains(r.Stderr, "drops") {
+		t.Errorf("kept code macro warned: %+v", r)
+	}
+}
+
+func TestHybridMissingClosingFenceIsRefused(t *testing.T) {
+	bad := "intro\n\n```storage\n<p>a</p>\n\nmore text\n\n```storage\n<p>b</p>\n```\n"
+	args := []string{"page", "update", "100005", "--file", wfile(t, bad), "--format", "hybrid", "--apply"}
+	r := ctRunCLI(t, args...)
+	ctWantUsageError(t, r, "missing closing fence", args)
+	if !strings.Contains(r.Stderr, "fence line inside a storage island") {
+		t.Errorf("stderr %q", r.Stderr)
 	}
 }

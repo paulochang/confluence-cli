@@ -17,7 +17,7 @@ type MarkdownError struct {
 }
 
 func (e *MarkdownError) Error() string {
-	return fmt.Sprintf("line %d: %s; use --format storage", e.Line, e.Msg)
+	return fmt.Sprintf("line %d: %s; use --format raw", e.Line, e.Msg)
 }
 
 // MarkdownToStorage converts a small, strict markdown subset to Confluence
@@ -41,7 +41,9 @@ func (e *MarkdownError) Error() string {
 // (bullet) or marker-width (ordered) nesting, "***" for thematic breaks, "*"
 // for emphasis and "**" for bold, "![file](file)" when an attachment image
 // has no alt text, one blank line between blocks, fenced code with ```.
-func MarkdownToStorage(md string) (string, error) {
+func MarkdownToStorage(md string) (string, error) { return md2storage(md, false) }
+
+func md2storage(md string, hybrid bool) (string, error) {
 	md = strings.TrimPrefix(md, "\xef\xbb\xbf")
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	md = strings.ReplaceAll(md, "\r", "\n")
@@ -51,12 +53,16 @@ func MarkdownToStorage(md string) (string, error) {
 		if err := checkChars(t, i+1); err != nil {
 			return "", err
 		}
-		ls[i] = line{expandTabs(t), i + 1}
+		ls[i] = line{expandTabs(t), i + 1, t}
 	}
-	p := &mdp{}
+	p := &mdp{hybrid: hybrid}
 	bs, err := p.blocks(ls)
 	if err != nil {
 		return "", err
+	}
+	if n := len(p.stack); n > 0 {
+		f := p.stack[n-1]
+		return "", &MarkdownError{f.open, "storage fragment opens <" + f.name + "> that is never closed (missing ```storage close)"}
 	}
 	var sb strings.Builder
 	for _, b := range bs {
@@ -84,6 +90,7 @@ func checkChars(t string, no int) error {
 type line struct {
 	text string
 	no   int
+	raw  string // text before tab expansion (code and storage islands keep tabs)
 }
 
 type block struct {
@@ -95,6 +102,13 @@ type block struct {
 type mdp struct {
 	taskID, depth, idepth int
 	inLink                bool
+	hybrid                bool
+	stack                 []frame // open ```storage open fragments
+}
+
+type frame struct {
+	name       string
+	line, open int // line of the tag, line of its fence
 }
 
 const (
@@ -310,7 +324,23 @@ func (p *mdp) blocks(ls []line) ([]block, error) {
 			return nil, &MarkdownError{no, "reference-style link definitions are not supported"}
 		}
 		if n, info, ok := fenceOpen(t); ok {
-			b, next, err := fenced(ls, i, n, info)
+			if p.hybrid {
+				if kind, isStorage, err := storageFence(info, no); err != nil {
+					return nil, err
+				} else if isStorage {
+					if p.depth != 1 {
+						return nil, &MarkdownError{no, "storage islands are only allowed at the top level, not inside lists or quotes"}
+					}
+					b, next, err := p.island(ls, i, n, kind)
+					if err != nil {
+						return nil, err
+					}
+					out = append(out, b)
+					i = next
+					continue
+				}
+			}
+			b, next, err := fenced(ls, i, n, info, p.hybrid)
 			if err != nil {
 				return nil, err
 			}
@@ -341,7 +371,7 @@ func (p *mdp) blocks(ls []line) ([]block, error) {
 			var inner []line
 			for i < len(ls) && isQuote(ls[i].text) {
 				q := strings.TrimPrefix(strings.TrimLeft(ls[i].text, " "), ">")
-				inner = append(inner, line{strings.TrimPrefix(q, " "), ls[i].no})
+				inner = append(inner, line{strings.TrimPrefix(q, " "), ls[i].no, strings.TrimPrefix(q, " ")})
 				i++
 			}
 			bs, err := p.blocks(inner)
@@ -429,7 +459,7 @@ func join(bs []block) string {
 	return sb.String()
 }
 
-func fenced(ls []line, i, n int, info string) (block, int, error) {
+func fenced(ls []line, i, n int, info string, hybrid bool) (block, int, error) {
 	open := ls[i]
 	lang := ""
 	if f := strings.Fields(info); len(f) > 1 {
@@ -455,11 +485,12 @@ func fenced(ls []line, i, n int, info string) (block, int, error) {
 			x += "<ac:plain-text-body><![CDATA[" + body + "]]></ac:plain-text-body></ac:structured-macro>"
 			return block{"code", x, open.no}, j + 1, nil
 		}
-		k := indentOf(t)
-		if k > ind {
-			k = ind
+		if hybrid {
+			if k, rest, ok := fenceOpen(t); ok && k >= n && rest != "" {
+				return block{}, 0, &MarkdownError{ls[j].no, "fence line inside a code block; a closing ``` is probably missing above"}
+			}
 		}
-		code = append(code, t[k:])
+		code = append(code, dedent(ls[j].raw, ind))
 	}
 	return block{}, 0, &MarkdownError{open.no, "unclosed code fence"}
 }
@@ -479,7 +510,7 @@ func (p *mdp) list(ls []line, i int) (block, int, error) {
 		if !ok || m.ordered != first.ordered || isHR(ls[i].text) {
 			break
 		}
-		it := item{m: m, no: ls[i].no, lines: []line{{m.rest, ls[i].no}}}
+		it := item{m: m, no: ls[i].no, lines: []line{{m.rest, ls[i].no, m.rest}}}
 		j := i + 1
 	scan:
 		for j < len(ls) {
@@ -491,7 +522,7 @@ func (p *mdp) list(ls []line, i int) (block, int, error) {
 				}
 				if k < len(ls) && indentOf(ls[k].text) >= m.w {
 					for ; j < k; j++ {
-						it.lines = append(it.lines, line{"", ls[j].no})
+						it.lines = append(it.lines, line{"", ls[j].no, ""})
 					}
 					continue
 				}
@@ -499,7 +530,7 @@ func (p *mdp) list(ls []line, i int) (block, int, error) {
 				break scan
 			}
 			if indentOf(t) >= m.w {
-				it.lines = append(it.lines, line{t[m.w:], ls[j].no})
+				it.lines = append(it.lines, line{t[m.w:], ls[j].no, t[m.w:]})
 				j++
 				continue
 			}
@@ -1035,4 +1066,13 @@ func imageXML(alt, dest string, no int) (string, error) {
 		return "", &MarkdownError{no, "image must be an attachment file name (no path) or an http(s) URL"}
 	}
 	return "<ac:image" + attr + `><ri:attachment ri:filename="` + escAttr(f) + `" /></ac:image>`, nil
+}
+
+// dedent removes up to n leading spaces.
+func dedent(t string, n int) string {
+	k := 0
+	for k < n && k < len(t) && t[k] == ' ' {
+		k++
+	}
+	return t[k:]
 }

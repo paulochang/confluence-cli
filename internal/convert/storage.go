@@ -306,14 +306,23 @@ var recreated = map[string]bool{"code": true}
 // "code <param>" (code title, code theme, code collapse, ...). The code macro
 // itself is never reported, since markdown recreates it. len(result) is the N
 // of "update drops N macros".
-func Dropped(oldStorage, newStorage string) []string {
+func Dropped(oldStorage, newStorage string) []string { return dropped(oldStorage, newStorage, true) }
+
+// DroppedExact is Dropped for bodies that are sent as they are (raw and
+// hybrid): it does not skip the code macro, because deleting one there is a
+// real loss. Everything else is the same.
+func DroppedExact(oldStorage, newStorage string) []string {
+	return dropped(oldStorage, newStorage, false)
+}
+
+func dropped(oldStorage, newStorage string, skipRecreated bool) []string {
 	have := map[string]int{}
 	for _, m := range Items(newStorage) {
 		have[m]++
 	}
 	var out []string
 	for _, m := range Items(oldStorage) {
-		if recreated[m] {
+		if skipRecreated && recreated[m] {
 			continue
 		}
 		if have[m] > 0 {

@@ -345,3 +345,72 @@ Leak check (new fixtures): the real site host, the real account id, the real pag
 - Create returns 200, not 201 (checked on both page and live doc).
 - A live doc's rich real-time content, and a concurrent-edit conflict, were not tried.
 - `status: draft`, a `minorEdit` flag and `version.message` length limits not probed.
+
+## Hybrid format probe (which attributes can be stripped)
+
+Live probe, 31 requests: 3 GET for the survey, 1 GET of the named page, 2 POST pages, 1 POST inline comment, 5 PUT (3 on page A, 1 on the live doc, 1 restore of NewPage), 2 DELETE (trash), and about 10 GET of the created pages and the comment. Sanitised placeholders: folder `100030`, space `100010`, NewPage `100031`, plain page `100032`, live doc `100033`, inline comment `100034`, marker ref `00000000-0000-4000-8000-0000000000aa`.
+
+Pages created and trashed (not purged): `100032` (plain, title `cfl probe hybrid <timestamp>`) and `100033` (live, same title + ` live`). NewPage was updated once at the end: title `NewPage`, version 7, body `<p>NewPage</p>`. Nothing else was written. The inline comment stays on the trashed plain page.
+
+### Q1. Attribute weight
+
+Counted by regex over `name="value"` pairs. Bytes include the leading space. Two sources: the 3 fixtures `page-storage-1..3.json` (60378 body bytes) and the storage of 2 recently edited real pages (24575 body bytes; the search returned 3 but one was the 7a scratch page, so only 2 real ones were read). Real bodies were not saved.
+
+| Attribute | Fixtures: count / bytes | Real pages: count / bytes | Both: bytes, share of 84953 body bytes |
+|---|---|---|---|
+| `local-id` (p, li, ul) | 126 / 6048 | 200 / 4800 | 10848, 12.8% |
+| `ac:local-id` (tr, th, td, layout, macro) | 48 / 2448 | 42 / 1134 | 3582, 4.2% |
+| `ac:macro-id` | 82 / 4182 | 11 / 561 | 4743, 5.6% |
+| `ac:schema-version` | 82 / 1804 | 11 / 242 | 2046, 2.4% |
+| `style` | 138 / 4078 | 68 / 2025 | 6103, 7.2% |
+| `ac:name` | 284 / 4448 | 32 / 556 | 5004 (needed) |
+| `class` | 97 / 2294 | 6 / 157 | 2451 |
+| `data-highlight-colour` | 46 / 1376 | 0 | 1376 |
+| `ri:filename` | 17 / 442 | 0 | 442 |
+| `ac:breakout-mode` + `ac:breakout-width` | 8+8 / 392 | 2+2 / 98 | 490 |
+| `data-layout`, `data-table-width` | 5+1 / 142 | 2 / 48 | 190 |
+| `rowspan`, `colspan` | 11+4 / 184 | 4 / 48 | 232 (needed) |
+| `ac:task-id`, `ac:task-uuid` (elements, not attributes) | 0 | 0 | none in any body |
+
+local-id, ac:local-id, ac:macro-id and ac:schema-version together: 21219 bytes, 25% of the body bytes (roughly 5000 to 6000 tokens at 3.5 bytes per token). `style` is the next biggest (7%) but carries layout (widths, colours, alignment). Caveat: fixtures are sanitised (placeholder uuids, same length), so their byte counts hold; the real pages are from one space. Neither source had a task list, so the task list in Q2 is built by hand.
+
+### Q2. Strip on write (page 100032, plain)
+
+Body sent: h1, 2 paragraphs, a table (tr/th/td with `ac:local-id`, `data-layout`), a task list (2 tasks, `ac:task-id` 1 and 2, one complete), an info macro (`ac:schema-version`, `ac:local-id`, `ac:macro-id`), a ul. 14 `local-id`, 8 `ac:local-id`.
+
+| Request | Status | Answer |
+|---|---|---|
+| POST /pages under folder, body with all ids | 200 | Echo equals the later GET. 11 of 14 `local-id` and all 8 `ac:local-id` kept; the 3 dropped are the `local-id` on `ac:task-list` and the two `ac:task` (the server does not keep `local-id` there; the editor uses none there either). Macro keeps the client `ac:macro-id` and `ac:schema-version`. |
+| GET /pages/{id}?body-format=storage | 200 | As above. Task list intact: 2 `ac:task-id` elements (ids 1 and 2), `ac:task-status` incomplete/complete. |
+| PUT version 2, same body with every `local-id`, `ac:local-id`, `ac:macro-id`, `ac:schema-version` removed | 200 | Accepted. Response equals the later GET. |
+| GET after the PUT | 200 | 0 `local-id`, 0 `ac:local-id`: NOT re-added (confirms 7a: the server never invents `local-id`). The info macro regained ` ac:schema-version="1" ac:macro-id="<new uuid>"` (a new uuid, not the old one). Every other byte is as sent. `ac:task-id` and `ac:task-status` untouched (2 tasks, ids 1 and 2, statuses kept). Table `data-layout` kept. |
+
+### Q3. Inline comment against stripping (page 100032)
+
+| Request | Status | Answer |
+|---|---|---|
+| POST /inline-comments `{pageId, body:{representation:"storage",value:"<p>..</p>"}, inlineCommentProperties:{textSelection:"gamma", textSelectionMatchCount:1, textSelectionMatchIndex:0}}` | 201 | `id`, `status: current`, `resolutionStatus: open`, `properties.inlineMarkerRef` (uuid), `inlineOriginalSelection: gamma`; also legacy `inline-marker-ref`/`inline-original-selection`. |
+| GET page storage | 200 | Marker inserted into the paragraph: `<p>Alpha beta <ac:inline-comment-marker ac:ref="<marker uuid>">gamma</ac:inline-comment-marker> delta.</p>`. Version number did NOT change (still 2, no new version). Side effect: the server re-serialised the page and the info macro attributes came back in alphabetical order (`ac:macro-id ac:name ac:schema-version`), not the original order. |
+| PUT version 3: body with ids stripped (also `ac:macro-id`, `ac:schema-version`), marker element kept | 200 | Accepted, version 3. Response: marker kept as `<ac:inline-comment-marker ac:ref="<same uuid>">gamma</...>`; macro attributes re-added in the old order (`ac:name ac:schema-version ac:macro-id`). |
+| GET /inline-comments/{id} | 200 | Still `resolutionStatus: open`, `status: current`, same `inlineMarkerRef`, same `pageId`. Comment stays attached. |
+| PUT version 4 with the marker element removed (text kept) | 200 | Accepted. Storage has 0 markers. |
+| GET /inline-comments/{id} after the PUT | 200 | API unchanged: `resolutionStatus: open`, `status: current`, same `inlineMarkerRef`. The API does NOT report that the marker is gone; the comment is orphaned silently (no "dangling" status in the API). So dropping the marker loses the anchor without any error. |
+
+### Q4. Live doc (`100033`, `subtype: live`)
+
+| Request | Status | Answer |
+|---|---|---|
+| POST /pages with `subtype: "live"` and the Q2 body with ids | 200 | `subtype: live`, version 1. |
+| GET storage | 200 | Same as the plain page: 11 `local-id`, 8 `ac:local-id`, macro ids kept, same 3 task-element `local-id` dropped, task ids/status intact. Byte-identical to the plain page's GET. A live doc created through the API does not get extra ids; one created in the editor was not tested (ids there are written by the editor, not the server). |
+| PUT version 2, stripped body | 200 | Accepted. `subtype: live` kept, version 2. 0 `local-id`/`ac:local-id`; macro regained `ac:schema-version` and a new `ac:macro-id`; tasks intact. Identical behaviour to the plain page. Nothing visible in the API broke (version, subtype, message). Real-time editor state (cursors, collab) cannot be seen through the API. |
+
+### Q5. schema-version and macro-id re-add
+
+Confirmed, now with the info macro: when a macro arrives without them, the server writes `ac:schema-version="1"` and a fresh `ac:macro-id="<uuid>"` on every save (plain page PUT, live doc PUT, and the PUT with a marker). The uuid changes whenever the client sent none; if the client sends it, it is kept. `ac:local-id` / `local-id` are never added by the server (0 after each PUT), so the stored value is always only what the client sent. Consequence for "nothing to do": compare after stripping the four attributes; a stripped write will always differ from storage in those two macro attributes, so a PUT of a stripped body over an unchanged page is NOT a server no-op (new `macro-id` per save), and cfl must do its own no-op check.
+
+### What this means for cfl
+
+- Safe to strip on read and leave out on write: `local-id`, `ac:local-id`, `ac:macro-id`, `ac:schema-version`. Evidence: server accepts bodies without them (200, plain and live), never re-adds `local-id`, re-adds only `ac:schema-version`/`ac:macro-id` on macros, tasks and the inline marker are unaffected.
+- A consequence of leaving `ac:macro-id` out: every save of a page with macros mints new macro ids (version churn is not an issue, but the stored body will differ). Fine for the hybrid.
+- Keep: `ac:task-id`, `ac:task-status` (elements, intact on the round trip; no `ac:task-uuid` was seen anywhere), `ac:ref` on `ac:inline-comment-marker` (dropping the marker silently orphans the comment: API still says open), `ri:*` attributes, `ac:name` (macro and parameter names), `ac:type`/`ac:breakout-*`/`data-layout` (layout), `colspan`/`rowspan`, `href`, `style`/`class` unless a later probe shows they are safe (7% of bytes, they hold widths and colours).
+- Open: `ac:breakout-mode/width`, `data-table-width`, `data-layout` removal was not probed (counts only). Editor-created live docs not probed. No `ac:task-uuid` available for testing. Stripped macros made the server rewrite `ac:macro-id`, so a page with `ac:macro-id` referenced elsewhere (a Jira macro, a synced block) was not tested.

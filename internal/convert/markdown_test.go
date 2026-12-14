@@ -132,13 +132,13 @@ func TestMarkdownRefusals(t *testing.T) {
 			if me.Line != c.line || !strings.Contains(me.Msg, c.frag) {
 				t.Fatalf("got line %d %q, want line %d containing %q", me.Line, me.Msg, c.line, c.frag)
 			}
-			if !strings.HasPrefix(err.Error(), "line ") || !strings.HasSuffix(err.Error(), "; use --format storage") {
+			if !strings.HasPrefix(err.Error(), "line ") || !strings.HasSuffix(err.Error(), "; use --format raw") {
 				t.Fatalf("bad error text %q", err.Error())
 			}
 		})
 	}
 	_, err := MarkdownToStorage("a\n\n<div>\n")
-	if err.Error() != "line 3: raw HTML is not supported; use --format storage" {
+	if err.Error() != "line 3: raw HTML is not supported; use --format raw" {
 		t.Fatalf("got %q", err)
 	}
 }
