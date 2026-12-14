@@ -95,6 +95,9 @@ func (f *ctFake) pageSub(t *testing.T, w http.ResponseWriter, r *http.Request, i
 		size = 50
 		if id == "100005" {
 			all = ctResults(t, "attachments-list.json")
+			for _, row := range f.opts.attListExtra {
+				all = append(all, ctRaw(row))
+			}
 		}
 	case "labels":
 		f.mu.Lock()

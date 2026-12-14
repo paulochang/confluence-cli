@@ -244,6 +244,16 @@ func ctLeafList() []ctLeaf {
 			Golden:    true,
 		},
 		{
+			Path:    []string{"attachment", "upload"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("attachment upload") },
+			MinArgs: 2,
+			MaxArgs: 2,
+			Args:    []string{"100061", "testdata/upload-sample.txt"}, // a name page 100061 does not have
+			Kind:    "write",
+			JSON:    true,
+			Golden:  true,
+		},
+		{
 			Path:    []string{"label", "list"},
 			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("label list") },
 			MinArgs: 1,
@@ -435,6 +445,13 @@ type ctOpts struct {
 	labelErr         string
 	labelDeleteFails string
 	labelRace        bool
+
+	// attachment upload: uploadErr makes PUT .../child/attachment answer a real
+	// refusal (trashed, missing, nofile); attListExtra rows are appended to the
+	// attachments of page 100005 (made-up JSON objects, see ctAttRow).
+	uploadErr      string // also "boom" (503) and "429"
+	uploadRedirect string // the PUT answers 307 to this host (a second fake that must stay unrequested)
+	attListExtra   []string
 }
 
 const ctGoodToken = "good-token-1234"
@@ -455,6 +472,7 @@ func ctRunFull(t *testing.T, opts ctOpts, token string, args ...string) ctResult
 	f.mu.Lock()
 	ctLastRequests = append([]string(nil), f.reqs...)
 	ctLastBodies = append([]string(nil), f.bodies...)
+	ctLastUploads = append([]ctUpload(nil), f.uploads...)
 	f.mu.Unlock()
 	// The fake's port changes per run: goldens see a fixed host instead.
 	fixed := func(b bytes.Buffer) string {
@@ -488,6 +506,7 @@ type ctFake struct {
 	raced        bool
 	gone         map[string]bool     // deleteRace: pages that read as trashed now
 	labels       map[string][]string // page id -> global label names, changed by POST and DELETE label
+	uploads      []ctUpload          // every attachment upload the fake saw
 }
 
 func newCtFake(t *testing.T, opts ctOpts) *ctFake {
@@ -558,6 +577,8 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			w.Write(ctFixture(t, "error-404-v2.json"))
 		case r.Method == "POST" && r.URL.Path == "/wiki/api/v2/footer-comments":
 			f.createComment(t, w, body)
+		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.HasSuffix(r.URL.Path, "/child/attachment"):
+			f.uploadAttachment(t, w, r, body)
 		case strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.HasSuffix(r.URL.Path, "/label") && (r.Method == "POST" || r.Method == "DELETE"):
 			f.labelWrite(t, w, r, body)
 		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":

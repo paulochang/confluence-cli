@@ -1,0 +1,10 @@
+{
+  "statusCode": 404,
+  "data": {
+    "authorized": true,
+    "valid": true,
+    "errors": [],
+    "successful": true
+  },
+  "message": "com.atlassian.confluence.api.service.exceptions.api.NotFoundException: No content found with id : ContentId{id=100102} and status [current], there is a content object with status : trashed"
+}

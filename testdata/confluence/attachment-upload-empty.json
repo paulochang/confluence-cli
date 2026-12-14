@@ -1,0 +1,124 @@
+{
+  "results": [
+    {
+      "id": "att100114",
+      "type": "attachment",
+      "status": "current",
+      "title": "empty.txt",
+      "version": {
+        "by": {
+          "type": "known",
+          "accountId": "557058:00000000-0000-0000-0000-000000000000",
+          "accountType": "atlassian",
+          "displayName": "Example User 1",
+          "publicName": "Example User 1",
+          "isExternalCollaborator": false,
+          "isGuest": false
+        },
+        "when": "2026-12-14T18:40:39.639Z",
+        "friendlyWhen": "just a moment ago",
+        "number": 1,
+        "minorEdit": false,
+        "contentTypeModified": false,
+        "_expandable": {
+          "collaborators": "",
+          "content": "/rest/api/content/att100114"
+        },
+        "_links": {
+          "self": "https://example.atlassian.net/wiki/rest/api/content/att100114/version/1"
+        }
+      },
+      "container": {
+        "id": "100100",
+        "type": "page",
+        "status": "current",
+        "title": "Example Page 50",
+        "macroRenderedOutput": {},
+        "extensions": {
+          "position": 99877229
+        },
+        "_expandable": {
+          "container": "/rest/api/space/EX",
+          "metadata": "",
+          "restrictions": "/rest/api/content/100100/restriction/byOperation",
+          "history": "/rest/api/content/100100/history",
+          "body": "",
+          "version": "",
+          "descendants": "/rest/api/content/100100/descendant",
+          "space": "/rest/api/space/EX",
+          "childTypes": "",
+          "schedulePublishInfo": "",
+          "operations": "",
+          "schedulePublishDate": "",
+          "children": "/rest/api/content/100100/child",
+          "ancestors": "",
+          "draftVersion": ""
+        },
+        "_links": {
+          "self": "https://example.atlassian.net/wiki/rest/api/content/100100",
+          "tinyui": "/x/AAAA",
+          "editui": "/spaces/EX/pages/edit-v2/100100",
+          "webui": "/spaces/EX/pages/100100/Example+Page+50",
+          "edituiv2": "/spaces/EX/pages/edit-v2/100100"
+        }
+      },
+      "macroRenderedOutput": {},
+      "metadata": {
+        "mediaType": "text/plain",
+        "labels": {
+          "results": [],
+          "start": 0,
+          "limit": 200,
+          "size": 0,
+          "_links": {
+            "next": "/rest/api/content/att100114/label?next=true&limit=200&start=200",
+            "self": "https://example.atlassian.net/wiki/rest/api/content/att100114/label"
+          }
+        },
+        "_expandable": {
+          "lastEditedTime": "",
+          "currentuser": "",
+          "comments": "",
+          "createdBySpaceBlueprint": "",
+          "isActiveLiveEditSession": "",
+          "sourceTemplateEntityId": "",
+          "simple": "",
+          "properties": "",
+          "frontend": "",
+          "likes": ""
+        }
+      },
+      "extensions": {
+        "mediaType": "text/plain",
+        "fileSize": 0,
+        "mediaTypeDescription": "Text File",
+        "fileId": "00000000-0000-4000-8000-000000000001",
+        "collectionName": "contentId-100100"
+      },
+      "_expandable": {
+        "childTypes": "",
+        "schedulePublishInfo": "",
+        "operations": "",
+        "schedulePublishDate": "",
+        "children": "/rest/api/content/att100114/child",
+        "restrictions": "/rest/api/content/att100114/restriction/byOperation",
+        "history": "/rest/api/content/att100114/history",
+        "ancestors": "",
+        "body": "",
+        "draftVersion": "",
+        "descendants": "/rest/api/content/att100114/descendant",
+        "space": "/rest/api/space/EX"
+      },
+      "_links": {
+        "webui": "/pages/viewpageattachments.action?pageId=100100&preview=%2F100100%2F100114%2Fempty.txt",
+        "self": "https://example.atlassian.net/wiki/rest/api/content/att100114",
+        "download": "/rest/api/content/100100/child/attachment/att100114/download"
+      }
+    }
+  ],
+  "size": 1,
+  "_links": {
+    "base": "https://example.atlassian.net/wiki",
+    "context": "/wiki"
+  }
+}

@@ -1,0 +1,6 @@
+$ cfl attachment upload 100061 testdata/upload-sample.txt
+# exit 0
+# stdout
+would upload upload-sample.txt (10 bytes, text/plain) as a new attachment to page 100061 "Example Page 31"
+# stderr
+dry run: add --apply to write

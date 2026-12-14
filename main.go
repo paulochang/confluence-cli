@@ -28,13 +28,13 @@ const (
 	exitUsage   = 2
 )
 
-const rootHelp = `cfl: read Confluence Cloud from the command line.
-usage: cfl COMMAND [flags]; cfl COMMAND -h shows a command's flags.
+const rootHelp = `cfl: Confluence Cloud from the command line.
+usage: cfl COMMAND [flags]; COMMAND -h shows its flags.
 
 Commands:
   page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
   page recent [--space KEY] [--mine] [--limit 25] [--json]
-  page view PAGE... [--format markdown|raw] [--max-bytes 32768] [--body-only] [--json]
+  page view PAGE... [--format markdown|raw] [--max-bytes N] [--body-only] [--json]
   page children PAGE [--depth 1] [--limit 25] [--json]
   page ancestors PAGE [--json]
   page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|markdown] [--live] [--apply] [--json]
@@ -45,18 +45,19 @@ Commands:
   comment add PAGE (--body TEXT | --file F|-) [--format raw|markdown] [--apply] [--json]
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
+  attachment upload PAGE FILE [--replace] [--message M] [--minor] [--apply] [--json]
   label list PAGE [--limit 25] [--json]
   label add|remove PAGE LABEL... [--apply] [--json]
   api search WORDS... [--method M] [--limit 20] [--json]
   api describe METHOD PATH [--json]
-  api get PATH [--max-bytes 65536]
+  api get PATH [--max-bytes N]
   api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]
   space list [--type global|personal] [--limit 25] [--json]
-  version   print the version
+  version
 
 Environment: CONFLUENCE_URL CONFLUENCE_EMAIL CONFLUENCE_TOKEN CFL_CONFIG
-The CONFLUENCE_* values are used only when no keychain login is saved.
-CFL_CONFIG is the config file, default ~/.config/cfl/config.json.
+CONFLUENCE_* count only without a keychain login. CFL_CONFIG: config file
+(default ~/.config/cfl/config.json).
 `
 
 // usageError is a mistyped command line: exit 2, hint to the right -h.
@@ -103,6 +104,8 @@ type options struct {
 	method   string
 	body     optString
 	force    bool
+	replace  bool
+	minor    bool
 	before   string
 	after    string
 }
@@ -162,6 +165,7 @@ var leaves = map[string]leafDef{
 	"comment add":         commentAddLeaf,
 	"attachment list":     attachmentListLeaf,
 	"attachment download": attachmentDownloadLeaf,
+	"attachment upload":   attachmentUploadLeaf,
 	"label list":          labelListLeaf,
 	"label add":           labelAddLeaf,
 	"label remove":        labelRemoveLeaf,
@@ -191,6 +195,7 @@ var trailers = map[string]string{
 	"comment add":         commentAddTrailer,
 	"attachment list":     attachmentListTrailer,
 	"attachment download": attachmentDownloadTrailer,
+	"attachment upload":   attachmentUploadTrailer,
 	"label list":          labelListTrailer,
 	"label add":           labelAddTrailer,
 	"label remove":        labelRemoveTrailer,

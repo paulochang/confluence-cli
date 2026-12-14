@@ -364,12 +364,17 @@ func (c *Client) gatewayURL(site string) (string, error) {
 // send runs one request (with the one read retry) and decodes a JSON answer
 // into out. The credentials are set here, on a URL built from BaseURL.
 func (c *Client) send(req *http.Request, out any) error {
+	return c.sendWith(c.jsonClient(), req, out)
+}
+
+// sendWith is send through the given http.Client (an upload needs a longer timeout).
+func (c *Client) sendWith(hc *http.Client, req *http.Request, out any) error {
 	if c.Email == "" {
 		return errors.New("no Confluence email configured (run `cfl login` or set CONFLUENCE_EMAIL)")
 	}
 	req.SetBasicAuth(c.Email, c.Token)
 	req.Header.Set("Accept", "application/json")
-	resp, data, err := c.exchange(req)
+	resp, data, err := c.exchange(hc, req)
 	if err != nil {
 		return err
 	}
@@ -400,9 +405,9 @@ func (c *Client) send(req *http.Request, out any) error {
 // after Retry-After (at most maxRetryAfter; a longer wait is not taken). Any
 // other method is sent exactly once: a write that may have been applied must
 // not be replayed.
-func (c *Client) exchange(req *http.Request) (*http.Response, []byte, error) {
+func (c *Client) exchange(hc *http.Client, req *http.Request) (*http.Response, []byte, error) {
 	do := func(r *http.Request) (*http.Response, []byte, error) {
-		resp, err := c.jsonClient().Do(r)
+		resp, err := hc.Do(r)
 		if err != nil {
 			return nil, nil, err
 		}

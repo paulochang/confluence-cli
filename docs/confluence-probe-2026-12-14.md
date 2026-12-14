@@ -552,3 +552,76 @@ Leak check (new fixtures and this section): grep for the real site host, the rea
 - Labels of other prefixes (`team`, `system`) not probed; `my` labels could not be removed with the prefix in the name.
 - Four labels were left on the trashed probe page `100070`.
 - Permission errors (403) on comment and label writes not probed.
+
+## Commit 7d probe (attachment upload)
+
+Fourth live WRITE probe, same playground folder in the personal space. Auth as before (classic token via `op run`, never printed). 44 requests: 6 GET, 4 POST (3 page creates, 1 deliberate attachment POST), 20 PUT (all multipart attachment uploads, 8 of them error or edge cases), 14 DELETE (3 page trashes, 11 attachment deletes). Every write went to a page created in this probe. Uploaded content was only tiny files generated for the probe (10-byte text files, a 69-byte PNG, an empty file). Sanitised placeholders: folder `100030`, space `100010`/`EX`, plain page P `100100` (`Example Page 50`), live doc L `100101` (`Example Page 51`), page T `100102` (`Example Page 52`, trashed before use), attachments `att100110` (a.txt on P), `att100111`, `att100112` (the PNG), `att100113` (a.txt on L), `att100114` (empty file).
+
+Final status: P, L and T are trashed (not purged). All 11 attachments created were deleted with v2 `DELETE /attachments/{id}` (204 each; trashes them, no purge). Nothing is left behind except the trashed pages.
+
+| Question | Request | Answer |
+|---|---|---|
+| 1. New file | PUT /wiki/rest/api/content/{P}/child/attachment, header `X-Atlassian-Token: no-check`, `-F file=@a.txt` | 200 (not 201), `Content-Type: application/json`, no `Location`. Body is the v1 list envelope even for one file: `{"results":[{...}],"size":1,"_links":{"base":".../wiki","context":"/wiki"}}`. The result is a v1 content object, NOT the v2 shape: `id: "att<digits>"` (e.g. `att100110`; real ids are 8-digit numbers, not sequential), `type: "attachment"`, `status: current`, `title`, `version{by{...whole user object with email...}, when, friendlyWhen, number:1, minorEdit:false, message?, contentTypeModified}`, `container{id,type:"page",title,...}` (the page), `metadata.mediaType`, `extensions{mediaType, fileSize, mediaTypeDescription, fileId, collectionName:"contentId-<pageId>"}`, `_links{webui,self,download}`, plus `ari`, `base64EncodedAri`, `_expandable`. `_links.download` is `/rest/api/content/{pageId}/child/attachment/{attId}/download` (no `/wiki`, same form as v2 `downloadLink`). No `fileSize` or `mediaType` at the top level (they live in `extensions`), no `pageId` (use `container.id`). Fixture attachment-upload.json. |
+| Page version | GET /pages/{P} before and after all uploads | Unchanged, `version.number` stays 1. |
+| 2. Same name, different content, PUT | PUT same name with other content | 200, SAME id, `version.number: 2`, `fileSize` updated, new `fileId`. Not a duplicate. Fixture attachment-upload-version2.json. |
+| Same name via POST | POST same path, same multipart | 400 v1 shape: `{"statusCode":400,"data":{...},"message":"...BadRequestException: Cannot add a new attachment with same file name as an existing attachment: a.txt"}`. Fixture attachment-upload-post-duplicate-400.json. |
+| 3. Byte-identical content | PUT the same bytes again | 200, still a new version (3), same id, NEW `fileId`. The server never says "unchanged". Fixture attachment-upload-identical.json. |
+| Hash or checksum in metadata | v2 GET /attachments/{id}, v2 GET /pages/{P}/attachments, v1 upload response | None. v2 fields: `_links, comment, createdAt, downloadLink, fileId, fileSize, id, mediaType, mediaTypeDescription, pageId, status, title, version{authorId,createdAt,message,minorEdit,number}, webuiLink`. `fileId` is a per-version UUID, not a content hash (identical bytes got a different one). So "nothing to do" needs `fileSize` equality first (cheap, from the list), then a download and compare of the bytes (or a local hash of the download). |
+| 4. `comment` and `minorEdit=true` | PUT with `-F comment=... -F minorEdit=true` | Both accepted (200). `version.message` in the v1 response is the comment, `version.minorEdit: true`. The v2 list/GET show them as `comment`, `version.message` and `version.minorEdit` (not rechecked after the PUT; the v1 response is the proof). Without the fields `message` is null and `minorEdit` false. Fixture attachment-upload-comment.json. |
+| 5. Media type | PNG named `t.png` (no explicit type; curl guesses) | `image/png`. |
+| | file `noext` (curl sends `application/octet-stream`) | `application/octet-stream`. Re-upload of the same name with `type=text/plain` changed it to `text/plain` (new version 2). |
+| | PNG bytes named `t_as_txt.txt` | `text/plain`: no sniffing of the content. |
+| | text bytes named `text_as_png.png` | `image/png`: the header (curl derived it from the extension) is trusted. |
+| | `octet.bin` with explicit `type=image/png` | `image/png`. So the server stores the part's Content-Type as given; it does not sniff and does not override from the filename when a type is sent. A part with NO Content-Type header could not be produced with curl and was not probed. |
+| 6. Spaces in the name | `filename=sp ace.txt` | 200, title `sp ace.txt` kept. |
+| Non-ASCII | `filename=ä.txt` (raw UTF-8 in the part) | 200, title `ä.txt` kept. |
+| Path in the name | `filename=dir/x.txt` | 200, title `x.txt`: the directory part is stripped by the server. cfl should send only the base name anyway. |
+| Case on re-upload | `filename=A.txt` while `a.txt` exists | 200, updated the EXISTING attachment (same id, version 5), and the title stayed `a.txt`. The name match is case-insensitive and the original case is kept. |
+| 7. Empty file | 0-byte `empty.txt` | 200, `fileSize: 0`, `text/plain`. Accepted. Fixture attachment-upload-empty.json. |
+| 8. Trashed page | PUT on T | 404 v1 shape, `NotFoundException: No content found with id : ContentId{id=<id>} and status [current], there is a content object with status : trashed`. Names the trashed state. Fixture attachment-upload-trashed-404.json. |
+| Missing page | PUT on `999999999` | 404 v1 shape, `NotFoundException: No content found with id: ContentId{id=999999999}`. Fixture attachment-upload-missing-404.json. |
+| No `X-Atlassian-Token` | PUT to P with Basic auth, header omitted | 200: it WORKED (it updated an existing `x.txt` to version 2, fileSize 2). With Basic auth the XSRF header is evidently not enforced here. cfl should still send `no-check`, since the docs require it and other auth routes (gateway, cookie) may enforce it. |
+| No file part | PUT with the header but no body | 415 v2 shape: `{"errors":[{"status":415,"code":"UNSUPPORTED_MEDIA_TYPE","title":"org.springframework.web.HttpMediaTypeNotSupportedException: Content type '' not supported"}]}`. Fixture attachment-upload-nofile-415.json. Not reachable from cfl (it always sends a file part). |
+| 9. Live doc | PUT on L | 200, identical shape, `container` is the live doc, `version.number: 1`. No difference. Fixture attachment-upload-live.json. |
+| 10. Size limit | GET /wiki/rest/api/settings/systemInfo; headers of the uploads | Nothing exposes a maximum: systemInfo has no upload limit, and the upload responses carry no size header. Not probed further (nothing large was uploaded). |
+| 11. Other | all | 200 not 201; no `Location`; no redirects; the response is `{results:[...]}` with one element for one file (cfl takes `results[0]`); v1 and v2 error shapes mixed as before (v1 `statusCode/data/message` for 400 and 404, v2 `errors[]` for the 415). The v1 upload response embeds a full user object including an e-mail address in `version.by`: do not print it. Fixture png: attachment-upload-png.json. |
+
+### What this means for cfl
+
+- Create vs new version: PUT is create-or-update by name, case-insensitive, and keeps the id. The POST route refuses an existing name with a 400. So cfl should use PUT and look the name up first (list the page's attachments, match case-insensitively on `title`): absent means "would upload NAME (N bytes) as new attachment"; present means "would upload a new version N+1 of NAME (id)". A re-upload of an existing name overwrites silently on the server, so it should need an explicit flag (suggest `--replace`, refused without it with a message naming the existing id and version); a dry run should still show it.
+- Nothing to do: identical bytes still produce a new version (and a new `fileId`), and no hash is exposed. cfl compares `fileSize` from the list with the local size, and only on a match downloads the current version (the existing download path) and compares bytes; equal means `nothing to do: NAME is unchanged (att..., version N)` with no write. A mismatch in size is a change with no download.
+- Filename: send only the base name of FILE (strip any directory, the server does it too); spaces and non-ASCII work. Match existing names case-insensitively, and report the stored title back (case of the existing name wins).
+- Media type: the server trusts the part's Content-Type and does not sniff. cfl should send an explicit type derived from the extension (`mime.TypeByExtension`, falling back to `application/octet-stream`) and say the stored `extensions.mediaType` in the result. A wrong extension means a wrong type; there is no server-side repair.
+- Flags: `comment` and `minorEdit` are accepted and worth exposing as `--message M` (mapped to the form field `comment`, matching `page update --message`) and `--minor`. Neither is needed for a first version.
+- Size: no limit was discoverable. cfl should refuse an empty FILE argument only if it wants to (the server accepts 0 bytes), check that FILE is a regular file, and let the server's error report an over-limit upload (not probed). It must not read large files into memory (stream the multipart body).
+- Trashed pages give a 404 that says `status : trashed` (better than the comment and label writes); a missing page gives a 404 without it. A live doc behaves exactly like a page, so no special handling or warning.
+- Output: print the attachment id, title, version, media type and size from `results[0]` (`extensions.fileSize`, `extensions.mediaType`, `container.id`). The page version does not change, so print none for the page. Build the download link as origin + `/wiki` + `_links.download`.
+
+### Fixtures saved
+
+All under testdata/confluence/. Ids: folder `100030`, space `100010`/`EX`, pages `100100` (P), `100101` (L), `100102` (T), attachments `att100110` to `att100114`, host `example.atlassian.net`, author the usual placeholder (the whole `version.by` user object was reduced to a placeholder user with no e-mail), `ari`/`base64EncodedAri` fields removed, `fileId` dummy UUIDs, cloud id and tiny link dummies, titles `Example Page 50` to `52`, dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| attachment-upload.json | 200 of a first PUT | ids, title, host, user object, ari fields, space key, UUIDs |
+| attachment-upload-version2.json | PUT same name, new content | same |
+| attachment-upload-identical.json | PUT identical bytes (version 3) | same |
+| attachment-upload-comment.json | PUT with `comment` and `minorEdit` | same |
+| attachment-upload-png.json | PUT of a PNG | same |
+| attachment-upload-empty.json | PUT of a 0-byte file | same |
+| attachment-upload-live.json | PUT to a live doc | same |
+| attachment-upload-post-duplicate-400.json | POST with an existing name | none needed |
+| attachment-upload-trashed-404.json | PUT to a trashed page | page id |
+| attachment-upload-missing-404.json | PUT to a missing page | none needed (`999999999` is not a real id) |
+| attachment-upload-nofile-415.json | PUT without a file part | none needed |
+
+Leak check (new fixtures and this section): grep for the real site host, the real account id, the real ids, the user name, the personal space key and the probe title prefix: no matches.
+
+### Open items
+
+- A part with no Content-Type header at all was not probed (curl always sends one).
+- The maximum upload size was not probed (nothing large uploaded) and no endpoint exposes it; the over-limit error is unknown.
+- The v2 view of `comment` and `minorEdit` after an upload was not re-read.
+- Whether the missing `X-Atlassian-Token` header is also accepted on the scoped-token gateway route was not probed.
+- A re-upload to a trashed attachment, an attachment on a blog post, and 403 (no permission) were not probed.
+- Re-uploading with a different case changes nothing about the stored title; renaming is not possible through this endpoint.

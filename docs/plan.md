@@ -19,7 +19,7 @@ cfl comment list PAGE [--inline] [--limit 25]
 cfl comment add PAGE (--body TEXT | --file F|-) [--apply]
 cfl attachment list PAGE [--limit 50]
 cfl attachment download ID... [--dir DIR]
-cfl attachment upload PAGE FILE [--apply]
+cfl attachment upload PAGE FILE [--replace] [--message M] [--minor] [--apply]
 cfl label list PAGE [--limit 25]
 cfl label add PAGE LABEL... [--apply]
 cfl label remove PAGE LABEL... [--apply]
@@ -45,6 +45,7 @@ Common: `--json` (one compact line), `--limit N` (0 = all, cap 200 requests), `-
 - Live docs vs pages: v2 has `subtype: live` on create and a `subtype` filter/field on `GET /pages`. Commands detect subtype; `page create --live`; `page view` shows `type: page|live`, lists get a `type` column. `page update` on a live doc: dry run warns that a full-body replace can overwrite concurrent real-time edits, `--expected-version` required; capabilities a live doc lacks are refused with a clear message. Exact differences (versions, status, body, search) to be confirmed by the read-only probe.
 - Move and delete (probe 7b): move = v1 `PUT .../content/{id}/move/{append|before|after}/{target}`, 200 `{"pageId"}`, no new version; `append` takes a folder; before/after re-parent to the target's parent; `append` to the current parent reorders (cfl says nothing to do instead); a trashed or missing source/target is 404, a loop or self move 400 (v1 error shape); cross-space and folder as before/after target are refused by cfl (not probed). Delete trashes only; children are not trashed, they move up to the grandparent, so the dry run names them.
 - Comment add and labels (probe 7c): comment add = v2 `POST /footer-comments` (201), takes the `page create` formats (markdown default), no version change, trashed pages refused. Labels: v1 `POST .../label` (200, answer lists all labels; atomic batch) and `DELETE ...?name=` (204; absent 404); the server lowercases and splits a space into several labels, so cfl lowercases, de-duplicates and refuses empty names and names with a space or any of `! # & ( ) * , . : ; < > ? @ [ ] ^` (usage error, no request); only global labels are handled. cfl reads all labels first: present adds and absent removes are `nothing to do`, one POST for the missing adds, one DELETE per present remove.
+- Attachment upload (probe 7d): v1 `PUT .../child/attachment` is create-or-update by name (case-insensitive, id kept, new version each time, even for identical bytes; POST refuses an existing name). cfl lists the page's attachments first: a new name uploads; an existing name is refused unless `--replace`; with `--replace`, equal size then equal bytes (downloaded through the existing download path) is `nothing to do`, else a new version. The server stores the part's Content-Type as sent (no sniffing), so cfl sends the type of the extension (octet-stream fallback) and only the base name. `--message` is the `comment` field, `--minor` is `minorEdit=true`. A trashed page is refused before any write.
 - Comments: bodies to markdown, flattened to one line; authors resolved by `POST /wiki/api/v2/users-bulk` (read-only POST), accountId fallback.
 - `page find`/`recent`: CQL built with quoted/escaped values; `--cql` exclusive with words/filters; `type = page` added only if absent. `--mine` = `contributor = currentUser()`.
 

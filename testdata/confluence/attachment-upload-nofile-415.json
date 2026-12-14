@@ -1,0 +1,9 @@
+{
+  "errors": [
+    {
+      "status": 415,
+      "code": "UNSUPPORTED_MEDIA_TYPE",
+      "title": "org.springframework.web.HttpMediaTypeNotSupportedException: Content type '' not supported"
+    }
+  ]
+}
