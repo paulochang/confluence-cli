@@ -1,12 +1,12 @@
-# Read details
+# Read commands
 
-Details that SKILL.md leaves out to stay short.
+Every PAGE is an id, a page URL on the configured site, or `KEY:Title`; one PAGE per call unless shown as `PAGE...`. A page that does not exist or is not visible exits 1 with `page ID not found or not visible to this account`. Output is TSV with one header row; do not add `2>&1` or `2>/dev/null`.
 
-- `cfl space list --type global|personal` filters by space type; `--json` prints one compact line.
-- `cfl page view` names the macros the converter cannot show in a `warning: page ID: N macros not rendered: ...` line on stderr. `--format stripped` and raw show them exactly.
-- `cfl page children --depth 2..10` also lists deeper levels; a depth outside 1-10 is a usage error.
-- `cfl page ancestors PAGE`: titles take one extra request. If it fails, the titles are empty and a `warning:` says so.
-- `cfl comment list`: a mention reads `@user:<accountId>` in the body.
-- `cfl attachment download`: a file whose size differs from the announced one is not kept.
-- `cfl api post|put|delete`: the answer body is printed; an empty answer prints `{"method":..,"path":..,"ok":true}`.
-- `cfl attachment download`: ID is `att123` or `123`; `--name` is a case-insensitive glob on the title; this is the only command that writes local files. A missing `--dir`, an existing file (without `--force`), unsafe or duplicate names and an unknown id each fail the plan with nothing written. One failed file does not stop the others (exit 1). `--json` fields `id,title,size,pageId,path,dryRun,overwrite`.
+- `cfl space list` lists spaces sorted by key: columns `key id name type homepage`. `--type global|personal` filters by space type, `--limit N` caps (default 25, 0 for all); `--json` prints one compact line.
+- `cfl page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L]` searches pages (CQL): columns `id space title updated`, `--json` fields `id,title,space,updated,type,url`. WORDS are one text match, best match first. `--title` is a contains match. With only filters the newest come first. `--cql Q` replaces words and filters (combining is a usage error); `type = page AND` is added unless Q has a type clause. Values are quoted for you. Nothing to search for is a usage error. `--limit N` (default 25, 0 for all); a capped list says `more: N total; --limit 0`.
+- `cfl page recent [--space KEY] [--mine]` lists pages by last change, newest first, same columns and `--limit`. `--mine` means pages you contributed to.
+- `cfl page view PAGE...` prints each page as header lines (`id title type space version updated url`), a blank line and the body as markdown (`--format raw`: storage XML; `--format stripped` and `--body-only`: see [pages-edit.md](pages-edit.md)). `type` is `page` or `live`. Pages are separated by a line `---`. A body is cut at `--max-bytes` (default 32768, 0 for all): the cut says `more: --max-bytes 0`. One failed page does not stop the others, and the exit code is 1. It names the macros the converter cannot show in a `warning: page ID: N macros not rendered: ...` line on stderr; `--format stripped` and raw show them exactly.
+- `cfl page children PAGE [--depth 1] [--limit 25]` lists child pages: columns `id type title depth parent`, `--json` fields `id,title,type,status,depth,parentId,position`. Direct children come in page-tree order. `--depth 2..10` also lists deeper levels; a depth outside 1-10 is a usage error. `type` is not always `page` (folder, whiteboard, database).
+- `cfl page ancestors PAGE` lists the pages above PAGE, root first, parent last: columns `id type title`. No `--limit`. Titles take one extra request; on failure they are empty with a `warning:`.
+- `cfl comment list PAGE [--inline] [--limit 25]` lists footer comments, or inline ones: columns `id author created parent body` (`--inline`: `id author created resolved body`). Bodies are markdown on one line (`\n` for a break); `--json` keeps real newlines, fields `id,author,authorId,created,parentId,resolved,body`. Authors are names from one lookup; an id it does not know (or a failed lookup, with a `warning:`) stays the account id. A mention reads `@user:<accountId>` in the body.
+- `cfl label list PAGE [--limit 25]` lists labels: columns `name prefix id`, `--json` fields `id,name,prefix`.

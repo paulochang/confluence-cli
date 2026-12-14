@@ -1,0 +1,18 @@
+# Page bodies: formats, create and update
+
+## Which format
+
+- **Read a page for its content:** `cfl page view PAGE` (default markdown: compact, lossy). Never feed it back to `page update`.
+- **Create a new page:** markdown, the `page create` default. It is lossless for a new page because nothing exists yet. Use `--format raw` with storage XML when the page needs macros (info, expand, panels), layouts, coloured text, mentions or links to other Confluence pages; unsupported markdown is refused with a line number (exit 2, nothing sent).
+- **Edit an existing page:** `cfl page view PAGE --format stripped --body-only > f.xml`, edit the XML, `cfl page update PAGE --format stripped --file f.xml --expected-version N`, as a dry run first and then with `--apply`. `stripped` is the storage XML without the editor ids the server does not need, otherwise byte for byte; it keeps macros, inline comments and formatting, and is about 3 to 29 percent smaller than raw. Check the `warning: update drops N items: ...` line (an inline comment anchor shows as `inline comment anchor`). With no edit the update says `nothing to do`.
+- **`page update --format markdown`:** only for pages that are plain markdown-expressible text you fully own; heed the `update drops N items` warning, which lists what would be lost.
+- **`--format raw`:** when you need the server's exact bytes (debugging, diffing). It is the default for `page update`, and it accepts a stripped file too.
+- Never delete an `ac:inline-comment-marker` unless deleting that text on purpose: the comment would lose its anchor. Keep `ac:macro-id` and other ids on `ac:` elements.
+- Never write back a body that `page view` cut at `--max-bytes` (it warns `do not use it for page update`; `--json` has `"truncated":true`); `--body-only` never cuts.
+
+Writes are a dry run until `--apply`: stdout `would ...`, stderr `dry run: add --apply to write`, no write sent. `-n` is accepted. `--json` prints one compact line (`dryRun` in a dry run; `nothingToDo` and `reason` when nothing changes).
+
+- `cfl page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format markdown|stripped|raw] [--live]` creates a page. `--space` puts it at the space root. `--parent` is a page or folder: an id, a page or folder URL on the configured site, or `KEY:Title`. A page with that title in the space is refused (`page "T" already exists in KEY: id N`). `--live` creates a live doc. Output `created page|live ID vN "Title" URL`.
+- `cfl page update PAGE [--file F|-] [--format raw|stripped|markdown] [--title T] [--message M] [--expected-version N]` replaces the body and/or the title; one of `--file` and `--title` is needed. Without `--file` only the title changes. A body or title that already matches prints `nothing to do:` on stderr and sends nothing. `--expected-version N` refuses a page at another version. A 409 reads `page changed: current version is V; re-read it`. A trashed page is refused. A body that would lose macros, formatting or an inline comment anchor warns `update drops N items: names`. Output `updated page|live ID vN "Title" URL`.
+- A live doc (`type: live`) needs `--expected-version`, and its dry run warns that a full-body replace can overwrite edits in progress.
+- `page update` bodies are `--format raw` by default and `page create` bodies markdown. Raw is Confluence storage format (XHTML), unchanged, sent as given after a well-formedness check; text that does not start with a tag is refused with `use --format markdown`. `--format stripped` is read like raw. `--format markdown` (the `page create` default) is a small strict subset; anything else is refused with the line number (exit 2, nothing sent). `-` reads stdin.
