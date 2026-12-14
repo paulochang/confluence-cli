@@ -81,7 +81,7 @@ In-process CLI against a counting httptest fake (Work = requests, Writes = non-G
 7. (done) Writes: 7a create/update (markdown->storage, versions, live docs), 7b move/delete, 7c comment add + labels, 7d attachment upload. No live write until the user names a scratch page.
 8. (done) `check`, `login --token-stdin`, keychain, `check --json` contract
 9. (done) Skill via cli-agent-skill-authoring; cli-help-audit + cli-skill-drift first
-10. (pending) macOS setup app + installer (setup-app.md)
+10. (done) macOS setup app + installer (setup-app.md)
 
 ## Defaults chosen
 

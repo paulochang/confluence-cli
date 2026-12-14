@@ -22,23 +22,22 @@
 #     a typo does not leave a tag behind).
 #
 # Then it creates the annotated tag v$VERSION (its message is that version's
-# CHANGELOG section) and runs the package script with the version. It never
+# CHANGELOG section) and runs scripts/package-macos.sh with the version. That
+# script signs and notarizes only when TEAM_ID, NOTARY_PROFILE (and the
+# identities) are in the environment; pass them for a real release. It never
 # pushes: it prints the next steps.
 #
 # --dry-run runs every check and prints what it would do, without tagging or
 # packaging.
 #
 # Environment:
-#   PACKAGE_SCRIPT=PATH     the packaging script (default scripts/package.sh)
-#   RELEASE_NAME=NAME       the tool's name in messages (default: the repository
-#                           directory's name)
+#   PACKAGE_SCRIPT=PATH     the packaging script (default scripts/package-macos.sh)
+#   RELEASE_NAME=NAME       the tool's name in messages (default: cfl)
 #   RELEASE_ALLOW_BRANCH=1  skip the branch and origin/main checks (testing
 #                           only; a failed fetch then only warns)
 #
 # Internal: scripts/release.sh --compare A B prints -1, 0 or 1.
 #
-# ADAPT: the default package script, and the "Next steps" text at the end
-# (where the artefact is published).
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -77,8 +76,8 @@ case "${1-}" in
 esac
 [[ $# -le 1 ]] || { echo "usage: scripts/release.sh [--dry-run]" >&2; exit 2; }
 
-PACKAGE_SCRIPT="${PACKAGE_SCRIPT:-scripts/package.sh}"
-NAME="${RELEASE_NAME:-$(basename "$PWD")}"
+PACKAGE_SCRIPT="${PACKAGE_SCRIPT:-scripts/package-macos.sh}"
+NAME="${RELEASE_NAME:-cfl}"
 ALLOW_BRANCH="${RELEASE_ALLOW_BRANCH-}"
 
 die() {
@@ -153,7 +152,8 @@ if ((DRY)); then
 	exit 0
 fi
 
-git tag -a "$tag" -m "$notes"
+# --cleanup=verbatim keeps the "## X.Y.Z (date)" heading, which git would strip as a comment.
+git tag -a --cleanup=verbatim "$tag" -m "$notes"
 echo "==> tagged $tag"
 env -u VERSION "$PACKAGE_SCRIPT" "$version" || {
 	echo "error: packaging failed; the tag $tag exists locally (remove it with: git tag -d $tag)" >&2
@@ -164,5 +164,6 @@ cat <<EOT
 
 Next steps:
   git push origin $tag
-  publish the artefact from dist/ and paste the $version section of CHANGELOG.md with it
+  awk '/^## $version /{f=1;next} /^## /{if(f)exit} f' CHANGELOG.md |
+    gh release create $tag dist/cfl-$version.dmg dist/cfl-$version.plugin dist/cfl-skill-$version.zip --verify-tag --title "cfl $version" --notes-file -
 EOT

@@ -24,11 +24,33 @@ Behind a corporate TLS proxy, every command that connects takes `--ca-file FILE`
 
 ## Install
 
+### For colleagues (macOS)
+
+You need the installer, `cfl-VERSION.dmg`, from whoever maintains the tool. Open it and run the `.pkg` inside. It installs three things: the `cfl` command, an app called Confluence Setup in Applications, and the Claude Code plugin files. Confluence Setup needs macOS 15 or later.
+
+Confluence Setup opens when the installation finishes (or open it from Applications). It asks for three things.
+
+- The address of your Confluence Cloud site, starting with `https://` (for example `https://your-site.atlassian.net`).
+- Your Atlassian email.
+- An Atlassian API token. An API token is a long password made for programs. You create it on Atlassian's account page (Create API token), and the app links to it. A classic token works. A token with scopes works too: `cfl` finds the way to Confluence itself, and the check shows `route: gateway`. `cfl` has only this one token.
+
+Confluence Setup checks the login before it saves it and keeps the token in your macOS keychain (macOS's built-in password store). It also has a Claude Code section where you can install or update the `cfl` plugin. Start a new Claude Code session afterwards. Then open Terminal (Applications > Utilities > Terminal) and try `cfl space list --limit 5`, or `cfl check` to see which site and account your login uses.
+
+If your company's network re-signs HTTPS traffic and `cfl` says the certificate is not trusted, add `--ca-file FILE` to the command (see above).
+
+Never paste a token into a chat. Confluence Setup is the place for it.
+
+### For developers
+
     go build -o cfl .
 
 Put the binary on your PATH. (`go install .` would name the binary after the module, `confluence-cli`, so build with `-o cfl`.)
 
     cfl --version
+
+Install `cfl` for daily use only from the `.pkg`: a copy in `~/go/bin` usually comes first on `PATH` and hides the installed one. Try unreleased code with `go run .` and remove a stale `~/go/bin/cfl`.
+
+To build the installer: `scripts/package-macos.sh` reads `VERSION` and writes `cfl-VERSION.dmg`, `.plugin` and `cfl-skill-VERSION.zip` to `dist/` (needs Go and Xcode's `swiftc`). It signs and notarizes only when the environment says so (`TEAM_ID`, `APP_IDENTITY`, `INSTALLER_IDENTITY`, `NOTARY_PROFILE`); `UNSIGNED=1` ignores every identity in the keychain and builds a test package. `scripts/release.sh` checks the tree, tags and runs it. `macos/AppIcon.svg` is the icon source; `scripts/make-icon.sh` regenerates `macos/AppIcon.icns` (commit both).
 
 ## Tests
 
