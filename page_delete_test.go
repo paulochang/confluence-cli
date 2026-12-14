@@ -109,9 +109,9 @@ func TestPageDeleteBatchGoesOnAfterAFailure(t *testing.T) {
 	if r.Code != 0 || !strings.HasPrefix(r.Stdout, `[{"id":"100065"`) || !strings.HasSuffix(r.Stdout, "}]\n") || strings.Count(r.Stdout, "\n") != 1 {
 		t.Errorf("json: %+v", r)
 	}
-	// the same page twice is trashed once
-	r = ctRunCLI(t, "page", "delete", "100065", "100065", "--apply")
-	if r.Writes != 1 {
+	// the same page twice is trashed once, and one page prints one object
+	r = ctRunCLI(t, "page", "delete", "100065", "100065", "--apply", "--json")
+	if r.Writes != 1 || !strings.HasPrefix(r.Stdout, `{"id":"100065"`) {
 		t.Errorf("%+v", r)
 	}
 }

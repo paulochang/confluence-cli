@@ -77,7 +77,7 @@ func TestPageMoveToTheCurrentParentIsNothingToDo(t *testing.T) {
 		}
 	}
 	r := ctRunCLI(t, "page", "move", "100065", "--parent", "100030", "--json")
-	if r.Stdout != `{"nothingToDo":true,"reason":"page 100065 is already under 100030"}`+"\n" {
+	if r.Stdout != `{"id":"100065","nothingToDo":true,"reason":"page 100065 is already under 100030"}`+"\n" {
 		t.Errorf("json: %q", r.Stdout)
 	}
 	// before and after are never nothing to do
@@ -136,7 +136,7 @@ func TestPageMoveRefusalsSendNoWrite(t *testing.T) {
 
 func TestPageMoveV1ErrorsAreOneLine(t *testing.T) {
 	for _, c := range []struct{ moveErr, want string }{
-		{"loop", "error: move refused: creates a parent-child loop (the target is below the page)\n"},
+		{"loop", "error: move refused: creates a parent-child loop (the target's parent is the page or below it)\n"},
 		{"self", "error: move refused: the page and the target are the same page\n"},
 		{"source", "error: move refused: page 100065 does not exist or is in the trash\n"},
 		{"target", "error: move refused: target 100061 does not exist or is in the trash\n"},
@@ -146,5 +146,29 @@ func TestPageMoveV1ErrorsAreOneLine(t *testing.T) {
 		if r.Code != 1 || r.Writes != 1 || r.Stdout != "" || r.Stderr != c.want {
 			t.Errorf("%s: %+v", c.moveErr, r)
 		}
+	}
+}
+
+func TestPageMoveLoopIsRefusedBeforeAnyWrite(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		// 100003 is an ancestor of 100005 (synthetic chain in the fake)
+		{[]string{"100003", "--parent", "100005"}, "error: move refused: creates a parent-child loop (the target is the page or below it)\n"},
+		// 100005 and 100004 hang below 100003, so the new parent 100004 is below it too
+		{[]string{"100003", "--after", "100005"}, "error: move refused: creates a parent-child loop (the target's parent is the page or below it)\n"},
+		{[]string{"100003", "--before", "100005"}, "error: move refused: creates a parent-child loop (the target's parent is the page or below it)\n"},
+	} {
+		for _, extra := range [][]string{nil, {"--apply"}} {
+			r := ctRunCLI(t, append(append([]string{"page", "move"}, c.args...), extra...)...)
+			if r.Code != 1 || r.Writes != 0 || r.Stdout != "" || r.Stderr != c.want {
+				t.Errorf("%v %v: %+v", c.args, extra, r)
+			}
+		}
+	}
+	// a folder parent whose ancestors do not hold the page is fine
+	if r := ctRunCLI(t, "page", "move", "100061", "--parent", "100030", "--apply"); r.Code != 0 || r.Writes != 1 || !hasReq("GET /wiki/api/v2/folders/100030/ancestors?limit=250") {
+		t.Errorf("%+v\n%s", r, lastReqs())
 	}
 }

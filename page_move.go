@@ -127,7 +127,7 @@ func runPageMove(c *ctx, o *options, args []string) error {
 	default:
 		return fmt.Errorf("page %s is %s; only current pages can be moved", id, cur.Status)
 	}
-	var tgtID, tgtSpace, resultParent string // the parent the page ends up under
+	var tgtID, tgtSpace, resultParent, targetParentType string // the parent the page ends up under
 	if placement == "under" {
 		if tgtSpace, tgtID, err = resolveParent(c, cl, res, tgtRef); err != nil {
 			return err
@@ -150,7 +150,7 @@ func runPageMove(c *ctx, o *options, args []string) error {
 		if t.Status != "current" {
 			return fmt.Errorf("target %s is %s; only a current page can be a target", tgtID, strings.Replace(t.Status, "trashed", "in the trash", 1))
 		}
-		tgtSpace, resultParent = t.SpaceID, t.ParentID
+		tgtSpace, resultParent, targetParentType = t.SpaceID, t.ParentID, t.ParentType
 	}
 	if tgtID == id {
 		return fmt.Errorf("page %s cannot be moved relative to itself", id)
@@ -160,7 +160,24 @@ func runPageMove(c *ctx, o *options, args []string) error {
 	}
 	if placement == "under" && cur.ParentID == tgtID {
 		// The server accepts this and moves the page to the end of its siblings (probe 2026-12-14).
-		return nothingToDo(c, o, fmt.Sprintf("page %s is already under %s", id, tgtID))
+		reason := fmt.Sprintf("page %s is already under %s", id, tgtID)
+		fmt.Fprintln(c.err, "nothing to do: "+reason)
+		if o.json {
+			return writeJSON(c.out, map[string]any{"id": id, "nothingToDo": true, "reason": reason})
+		}
+		return nil
+	}
+	// The server refuses a loop too, but only on --apply: refuse it in the dry run as well.
+	if resultParent != "" {
+		ptype := ""
+		if placement != "under" {
+			ptype = targetParentType
+		}
+		if looped, err := inSubtree(cl, id, resultParent, ptype); err != nil {
+			return err
+		} else if looped {
+			return loopError(placement)
+		}
 	}
 	typ := cur.pageType()
 	where := placement + " " + tgtID
@@ -175,7 +192,7 @@ func runPageMove(c *ctx, o *options, args []string) error {
 	verb := map[string]string{"under": "append", "before": "before", "after": "after"}[placement]
 	err = cl.Do("PUT", "/wiki/rest/api/content/"+url.PathEscape(id)+"/move/"+verb+"/"+url.PathEscape(tgtID), nil, nil, nil)
 	if err != nil {
-		return moveError(err, id, tgtID)
+		return moveError(err, id, tgtID, placement)
 	}
 	u := client.PageURL(cl.Site(), cur.Links.Webui)
 	if o.json {
@@ -191,16 +208,60 @@ func isNotFoundMsg(err error) bool {
 	return err != nil && strings.HasSuffix(err.Error(), "not found or not visible to this account")
 }
 
+// loopError is the refusal of a move that would put the page below itself.
+func loopError(placement string) error {
+	if placement == "under" {
+		return errors.New("move refused: creates a parent-child loop (the target is the page or below it)")
+	}
+	return errors.New("move refused: creates a parent-child loop (the target's parent is the page or below it)")
+}
+
+// inSubtree reports whether the page id is node itself or one of node's
+// ancestors, i.e. whether a page moved under node would sit below itself.
+// ptype is "page" or "folder"; empty tries a page and then a folder. A 404 on
+// the ancestors is not an answer: the server's own refusal stays the fallback.
+func inSubtree(cl *client.Client, id, node, ptype string) (bool, error) {
+	if node == id {
+		return true, nil
+	}
+	kinds := []string{"pages", "folders"}
+	switch ptype {
+	case "page":
+		kinds = kinds[:1]
+	case "folder":
+		kinds = kinds[1:]
+	}
+	for _, k := range kinds {
+		var env struct {
+			Results []struct{ ID string } `json:"results"`
+		}
+		err := cl.Do("GET", "/wiki/api/v2/"+k+"/"+url.PathEscape(node)+"/ancestors", url.Values{"limit": {"250"}}, nil, &env)
+		if isNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return false, fmt.Errorf("checking %s %s for a loop: %w", strings.TrimSuffix(k, "s"), node, err)
+		}
+		for _, a := range env.Results {
+			if a.ID == id {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	return false, nil
+}
+
 // moveError words the v1 move refusals ({"statusCode","data","message"}, the
 // message led by a Java class) in one line.
-func moveError(err error, src, tgt string) error {
+func moveError(err error, src, tgt, placement string) error {
 	var ce *client.Error
 	if !errors.As(err, &ce) {
 		return err
 	}
 	switch {
 	case ce.Status == 400 && strings.Contains(ce.Raw, "parent-child loop"):
-		return errors.New("move refused: creates a parent-child loop (the target is below the page)")
+		return loopError(placement)
 	case ce.Status == 400 && strings.Contains(ce.Raw, "source is same as target"):
 		return errors.New("move refused: the page and the target are the same page")
 	case ce.Status == 404 && strings.Contains(ce.Raw, "source content"):
@@ -256,7 +317,7 @@ func runPageDelete(c *ctx, o *options, args []string) error {
 			fmt.Fprintln(c.err, "error: "+err.Error())
 		}
 	}
-	if o.json && len(args) > 1 {
+	if o.json && len(ids) > 1 {
 		if err := writeJSON(c.out, append([]map[string]any{}, recs...)); err != nil {
 			return err
 		}

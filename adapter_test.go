@@ -503,6 +503,10 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			}
 			w.Write(ctFixture(t, "page-update.json"))
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/folders/"):
+			if strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/folders/") == "100030/ancestors" { // synthetic: the folder sits under the homepage
+				w.Write([]byte(`{"results":[{"id":"100011","type":"page"}],"_links":{}}`))
+				return
+			}
 			if strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/folders/") == "100030" {
 				w.Write(ctFixture(t, "folder.json"))
 				return

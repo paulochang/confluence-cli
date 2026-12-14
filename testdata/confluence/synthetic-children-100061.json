@@ -1,0 +1,14 @@
+{
+  "results": [
+    {
+      "id": "100066",
+      "status": "current",
+      "title": "Example Page 36",
+      "childPosition": 100,
+      "type": "page"
+    }
+  ],
+  "_links": {
+    "base": "https://example.atlassian.net/wiki"
+  }
+}
