@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -599,5 +600,19 @@ func TestAuthorizationOnlyGoesToTheConfiguredOriginOrGateway(t *testing.T) {
 	}
 	if !sawGateway {
 		t.Error("scenario never reached the gateway")
+	}
+}
+
+func TestErrorDropsAJavaClassPrefix(t *testing.T) {
+	for in, want := range map[string]string{
+		"com.atlassian.confluence.api.service.exceptions.api.BadRequestException: Missing closing parenthesis near field (()": "Missing closing parenthesis near field (()",
+		"java.lang.IllegalStateException: boom": "boom",
+		"Bad request: not a class":              "Bad request: not a class",
+		"see com.example.Foo: inside":           "see com.example.Foo: inside",
+	} {
+		e := client.ParseErrorForTest(400, []byte(`{"statusCode":400,"message":`+strconv.Quote(in)+`}`))
+		if got := strings.Join(e.Messages, ";"); got != want {
+			t.Errorf("%q -> %q, want %q", in, got, want)
+		}
 	}
 }

@@ -1,0 +1,1 @@
+{"statusCode":400,"data":{"authorized":true,"valid":true,"errors":[],"successful":true},"message":"com.atlassian.confluence.api.service.exceptions.api.BadRequestException: Missing closing parenthesis near field (()"}

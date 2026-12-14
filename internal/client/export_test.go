@@ -8,3 +8,6 @@ func SetSleep(f func(time.Duration)) func() {
 	sleep = f
 	return func() { sleep = old }
 }
+
+// ParseErrorForTest exposes parseError.
+func ParseErrorForTest(status int, data []byte) *Error { return parseError(status, data) }

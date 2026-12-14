@@ -244,3 +244,11 @@ func TestRecentMineFollowsTheRealNext(t *testing.T) {
 		t.Errorf("stdout %q stderr %q", r.Stdout, r.Stderr)
 	}
 }
+
+func TestSearchMalformedCQLIsOneCleanLine(t *testing.T) {
+	r := ctRunCLI(t, "page", "find", "--cql", "type = page AND (")
+	want := "error: confluence: HTTP 400: Missing closing parenthesis near field (()\n"
+	if r.Code != 1 || r.Stdout != "" || r.Stderr != want || r.Work != 1 {
+		t.Errorf("exit %d work %d stdout %q stderr %q\nwant %q", r.Code, r.Work, r.Stdout, r.Stderr, want)
+	}
+}

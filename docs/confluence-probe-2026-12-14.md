@@ -193,3 +193,12 @@ No `search-error-400.json`: no request returned 400. Requests 2 and 3 were not s
 - Whether `-` or `*` inside a quoted `text ~` value is special is not known: the probe site returned zero hits.
 - Whether `start` has to be omitted or may be passed alongside `cursor` for a correct echo was not tested.
 - `contributor = currentUser()` totals depend on the site's index and may lag recent edits.
+
+### Search page size and error body
+
+Two read-only `GET /wiki/rest/api/search` probes, 2026-12-14.
+
+1. `cql=type = page ORDER BY lastmodified DESC&limit=250`: status 200. The response carries `limit` 250 and `size` 250, `len(results)` is 250 and `totalSize` is above 137000 (so the site holds far more pages than one request returns). `_links.next` exists and carries `limit=250`, so v1 search honours at least 250 per page; no cap below 250 was observed. Larger values were not tried. Top-level keys: `results`, `start`, `limit`, `size`, `totalSize`, `cqlQuery`, `searchDuration`, `archivedResultCount`, `_links` (`base`, `context`, `next`, `self`).
+2. `cql=type = page AND (` (malformed): status 400, `content-type: application/json`. Body shape: `statusCode` (number, 400), `data` (object with `authorized` bool, `valid` bool, `errors` empty array, `successful` bool), `message` (string, a Java exception class name followed by a reason, here "Missing closing parenthesis near field"). It is not the v2 `errors[]` shape, so the client must read `message` and `statusCode`.
+
+Fixture: `testdata/confluence/search-error-400.json`. The body carried no host, id, name or title, so it is stored as returned. Leak check for the real host, the company and user names, and any email address: no matches.

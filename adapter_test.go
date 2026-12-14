@@ -437,6 +437,11 @@ func (f *ctFake) search(t *testing.T, w http.ResponseWriter, r *http.Request) {
 			fixture = "search-page2.json"
 		}
 	}
+	if q.Get("cql") == "type = page AND (" { // the real v1 answer to a malformed CQL
+		w.WriteHeader(400)
+		w.Write(ctFixture(t, "search-error-400.json"))
+		return
+	}
 	var env map[string]any
 	json.Unmarshal(ctFixture(t, fixture), &env)
 	switch {

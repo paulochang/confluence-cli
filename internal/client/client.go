@@ -492,6 +492,10 @@ func snippet(s string, max int) string {
 	return s[:cut] + "..."
 }
 
+// javaClassPrefix is the qualified exception class v1 puts before its reason
+// ("com.atlassian...BadRequestException: Missing closing parenthesis").
+var javaClassPrefix = regexp.MustCompile(`^(?:[a-z][a-z0-9_]*\.)+[A-Z][A-Za-z0-9_]*: `)
+
 // parseError understands the two shapes Confluence uses and anything else.
 //
 //	v1 and v2 auth refusals, v1 errors: {"statusCode":403,"message":"..."}
@@ -526,7 +530,7 @@ func parseError(status int, data []byte) *Error {
 			}
 		}
 		if p.Message != "" {
-			e.Messages = append(e.Messages, snippet(p.Message, 200))
+			e.Messages = append(e.Messages, snippet(javaClassPrefix.ReplaceAllString(p.Message, ""), 200))
 		}
 		if p.Reason != "" {
 			e.Messages = append(e.Messages, snippet(p.Reason, 200))
