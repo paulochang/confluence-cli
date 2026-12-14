@@ -417,27 +417,37 @@ func TestPageUpdateMessageNeedsABody(t *testing.T) {
 	}
 }
 
-// Storage is the default: markdown text is refused with a hint, not sent.
-func TestPageWriteDefaultFormatIsStorage(t *testing.T) {
+// update keeps raw as its default: markdown text is refused with a hint.
+func TestPageUpdateDefaultFormatIsRaw(t *testing.T) {
 	md := wfile(t, "# Head\n\ntext\n")
-	for _, args := range [][]string{
-		{"page", "create", "--title", "T", "--space", "EX", "--file", md, "--apply"},
-		{"page", "update", "100003", "--file", md, "--apply"},
-	} {
-		r := ctRunCLI(t, args...)
-		ctWantUsageError(t, r, "markdown as storage", args)
-		if !strings.Contains(r.Stderr, "use --format markdown") {
-			t.Errorf("%v: no hint in %q", args, r.Stderr)
-		}
-	}
-	r := ctRunCLI(t, "page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, "<p>unclosed"), "--apply")
-	ctWantUsageError(t, r, "bad storage", nil)
+	args := []string{"page", "update", "100003", "--file", md, "--apply"}
+	r := ctRunCLI(t, args...)
+	ctWantUsageError(t, r, "markdown as raw", args)
 	if !strings.Contains(r.Stderr, "use --format markdown") {
 		t.Errorf("no hint in %q", r.Stderr)
 	}
-	r = ctRunCLI(t, "page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, "<p>ok</p>"), "--apply")
-	if r.Code != 0 || r.Writes != 1 || !strings.Contains(lastBody(t), `"value":"<p>ok</p>"`) {
+	r = ctRunCLI(t, "page", "update", "100003", "--file", wfile(t, "<p>unclosed"), "--apply")
+	ctWantUsageError(t, r, "bad raw", nil)
+	if !strings.Contains(r.Stderr, "use --format markdown") {
+		t.Errorf("no hint in %q", r.Stderr)
+	}
+}
+
+// create defaults to markdown: a bare markdown file is converted; raw needs --format raw.
+func TestPageCreateDefaultFormatIsMarkdown(t *testing.T) {
+	r := ctRunCLI(t, "page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, "# Head\n\ntext\n"), "--apply")
+	if r.Code != 0 || r.Writes != 1 || !strings.Contains(lastBody(t), `"value":"<h1>Head</h1><p>text</p>"`) {
 		t.Errorf("%+v %s", r, ctLastBodies)
+	}
+	args := []string{"page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, "<p>raw</p>"), "--apply"}
+	r = ctRunCLI(t, args...)
+	ctWantUsageError(t, r, "xhtml as markdown", args)
+	if !strings.Contains(r.Stderr, "use --format raw") {
+		t.Errorf("no hint in %q", r.Stderr)
+	}
+	r = ctRunCLI(t, append(args, "--format", "raw")...)
+	if r.Code != 0 || r.Writes != 1 {
+		t.Errorf("raw: %+v", r)
 	}
 }
 
@@ -490,9 +500,9 @@ func TestPageViewBodyOnlyUsageErrors(t *testing.T) {
 	}
 }
 
-func hybridView(t *testing.T, id string) string {
+func strippedView(t *testing.T, id string) string {
 	t.Helper()
-	r := ctRunCLI(t, "page", "view", id, "--format", "hybrid", "--body-only")
+	r := ctRunCLI(t, "page", "view", id, "--format", "stripped", "--body-only")
 	if r.Code != 0 || r.Stderr != "" || strings.HasPrefix(r.Stdout, "id:") {
 		t.Fatalf("view %s: %+v", id, r)
 	}
@@ -500,10 +510,10 @@ func hybridView(t *testing.T, id string) string {
 }
 
 // view --body-only then update with no edit is "nothing to do", for every
-// fixture page, in hybrid and in raw.
-func TestHybridAndRawRoundTripIsNothingToDo(t *testing.T) {
+// fixture page, in stripped and in raw.
+func TestStrippedAndRawRoundTripIsNothingToDo(t *testing.T) {
 	for _, id := range []string{"100003", "100005", "100007", "100009"} {
-		for _, format := range []string{"hybrid", "raw"} {
+		for _, format := range []string{"stripped", "raw"} {
 			v := ctRunCLI(t, "page", "view", id, "--format", format, "--body-only")
 			if v.Code != 0 || v.Stdout == "" && id != "100009" {
 				t.Fatalf("%s %s: %+v", id, format, v)
@@ -520,90 +530,97 @@ func TestHybridAndRawRoundTripIsNothingToDo(t *testing.T) {
 	}
 }
 
-func TestHybridEditSendsOnePutWithTheEditedBody(t *testing.T) {
-	old := hybridView(t, "100005")
-	r := ctRunCLI(t, "page", "update", "100005", "--file", wfile(t, "Added line\n\n"+old), "--format", "hybrid", "--apply")
+func TestStrippedViewIsTheRawViewWithoutIDs(t *testing.T) {
+	raw := ctRunCLI(t, "page", "view", "100007", "--format", "raw", "--body-only").Stdout
+	got := strippedView(t, "100007")
+	if got != convert.Strip(raw) || len(got) >= len(raw) {
+		t.Errorf("stripped %d bytes, raw %d", len(got), len(raw))
+	}
+	if strings.Contains(got, "ac:inline-comment-marker") != strings.Contains(raw, "ac:inline-comment-marker") {
+		t.Errorf("the comment marker must survive")
+	}
+}
+
+func TestStrippedEditSendsOnePutWithTheEditedBody(t *testing.T) {
+	old := strippedView(t, "100005")
+	r := ctRunCLI(t, "page", "update", "100005", "--file", wfile(t, "<p>Added line</p>"+old), "--format", "stripped", "--apply")
 	if r.Code != 0 || r.Writes != 1 || strings.Contains(r.Stderr, "drops") {
 		t.Fatalf("%+v", r)
-	}
-	orig, err := convert.FromHybrid(old)
-	if err != nil {
-		t.Fatal(err)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
-	enc.Encode("<p>Added line</p>" + orig)
+	enc.Encode("<p>Added line</p>" + old)
 	want := `"value":` + strings.TrimSpace(buf.String())
 	if got := lastBody(t); !strings.HasPrefix(got, "PUT /wiki/api/v2/pages/100005 ") || !strings.Contains(got, want) {
 		t.Errorf("body %.300s\nwant it to contain %.200s", got, want)
 	}
 }
 
-func TestHybridBrokenIslandIsRefusedWithItsLine(t *testing.T) {
-	bad := "intro\n\n```storage\n<p>unclosed\n```\n"
-	for _, args := range [][]string{
-		{"page", "update", "100005", "--file", wfile(t, bad), "--format", "hybrid", "--apply"},
-		{"page", "create", "--title", "T", "--space", "EX", "--file", wfile(t, bad), "--format", "hybrid", "--apply"},
-	} {
-		r := ctRunCLI(t, args...)
-		ctWantUsageError(t, r, "broken island", args)
-		if !strings.Contains(r.Stderr, "line ") {
-			t.Errorf("%v: no line number in %q", args, r.Stderr)
-		}
-	}
-}
-
 func TestInlineCommentAnchorLossIsWarned(t *testing.T) {
-	for _, format := range []string{"hybrid", "markdown"} {
-		r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, "just text\n"), "--format", format)
+	for _, format := range []string{"stripped", "raw"} {
+		r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, "<p>just text</p>"), "--format", format)
 		if r.Code != 0 || !strings.Contains(r.Stderr, "inline comment anchor") || strings.Contains(r.Stderr, "inline-comment-marker") {
 			t.Errorf("%s: %+v", format, r)
 		}
 	}
-	// keeping the island that holds the marker keeps the anchor: no such warning
-	old := hybridView(t, "100007")
-	r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, old+"\nTail.\n"), "--format", "hybrid")
+	r := ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, "just text\n"), "--format", "markdown")
+	if !strings.Contains(r.Stderr, "inline comment anchor") {
+		t.Errorf("markdown: %+v", r)
+	}
+	// keeping the marker keeps the anchor: no such warning
+	r = ctRunCLI(t, "page", "update", "100007", "--file", wfile(t, strippedView(t, "100007")+"<p>Tail</p>"), "--format", "stripped")
 	if strings.Contains(r.Stderr, "inline comment anchor") {
 		t.Errorf("anchor kept but warned: %+v", r)
 	}
 }
 
-func TestHybridCutWarnsNotToUpdate(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100003", "--format", "hybrid", "--max-bytes", "200")
+func TestStrippedCutWarnsNotToUpdate(t *testing.T) {
+	r := ctRunCLI(t, "page", "view", "100003", "--format", "stripped", "--max-bytes", "200")
 	if !strings.Contains(r.Stderr, "body cut at") || !strings.Contains(r.Stderr, "do not use it for page update") {
 		t.Errorf("%+v", r)
 	}
 }
 
+func TestStrippedBodyIsCheckedAsStorage(t *testing.T) {
+	args := []string{"page", "update", "100005", "--file", wfile(t, "<p>unclosed"), "--format", "stripped", "--apply"}
+	ctWantUsageError(t, ctRunCLI(t, args...), "bad stripped", args)
+	args = []string{"page", "update", "100005", "--file", wfile(t, "# markdown"), "--format", "stripped", "--apply"}
+	r := ctRunCLI(t, args...)
+	ctWantUsageError(t, r, "markdown as stripped", args)
+	if !strings.Contains(r.Stderr, "use --format markdown") {
+		t.Errorf("no hint: %q", r.Stderr)
+	}
+}
+
+func TestFormatHybridIsAnUnknownFormat(t *testing.T) {
+	f := wfile(t, "<p>x</p>")
+	for _, args := range [][]string{
+		{"page", "view", "100003", "--format", "hybrid"},
+		{"page", "create", "--title", "T", "--space", "EX", "--file", f, "--format", "hybrid", "--apply"},
+		{"page", "update", "100003", "--file", f, "--format", "hybrid", "--apply"},
+	} {
+		r := ctRunCLI(t, args...)
+		ctWantUsageError(t, r, "hybrid", args)
+		if !strings.Contains(r.Stderr, "--format must be markdown, stripped or raw") {
+			t.Errorf("%v: %q", args, r.Stderr)
+		}
+	}
+}
+
 const codeBody = `<p>Intro</p><ac:structured-macro ac:name="code"><ac:plain-text-body><![CDATA[x := 1]]></ac:plain-text-body></ac:structured-macro><p>Tail</p>`
 
-// raw and hybrid are exact edits: losing a code macro is reported.
-func TestDeletedCodeMacroWarnsInRawAndHybrid(t *testing.T) {
+// raw and stripped are exact edits: losing a code macro is reported.
+func TestDeletedCodeMacroWarnsInRawAndStripped(t *testing.T) {
 	o := ctOpts{pageBody: codeBody}
-	for _, format := range []string{"raw", "hybrid"} {
-		body := "<p>Intro</p><p>Tail</p>"
-		if format == "hybrid" {
-			body = "Intro\n\nTail\n"
-		}
-		r := ctRunFull(t, o, ctGoodToken, "page", "update", "100003", "--file", wfile(t, body), "--format", format)
+	for _, format := range []string{"raw", "stripped"} {
+		r := ctRunFull(t, o, ctGoodToken, "page", "update", "100003", "--file", wfile(t, "<p>Intro</p><p>Tail</p>"), "--format", format)
 		if r.Code != 0 || !strings.Contains(r.Stderr, "warning: update drops 1 items: code\n") {
 			t.Errorf("%s: %+v", format, r)
 		}
 	}
-	// keeping it is silent
 	r := ctRunFull(t, o, ctGoodToken, "page", "update", "100003", "--file", wfile(t, codeBody+"<p>More</p>"), "--format", "raw")
 	if strings.Contains(r.Stderr, "drops") {
 		t.Errorf("kept code macro warned: %+v", r)
-	}
-}
-
-func TestHybridMissingClosingFenceIsRefused(t *testing.T) {
-	bad := "intro\n\n```storage\n<p>a</p>\n\nmore text\n\n```storage\n<p>b</p>\n```\n"
-	args := []string{"page", "update", "100005", "--file", wfile(t, bad), "--format", "hybrid", "--apply"}
-	r := ctRunCLI(t, args...)
-	ctWantUsageError(t, r, "missing closing fence", args)
-	if !strings.Contains(r.Stderr, "fence line inside a storage island") {
-		t.Errorf("stderr %q", r.Stderr)
 	}
 }

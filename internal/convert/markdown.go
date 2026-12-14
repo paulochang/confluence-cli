@@ -41,9 +41,9 @@ func (e *MarkdownError) Error() string {
 // (bullet) or marker-width (ordered) nesting, "***" for thematic breaks, "*"
 // for emphasis and "**" for bold, "![file](file)" when an attachment image
 // has no alt text, one blank line between blocks, fenced code with ```.
-func MarkdownToStorage(md string) (string, error) { return md2storage(md, false) }
+func MarkdownToStorage(md string) (string, error) { return md2storage(md) }
 
-func md2storage(md string, hybrid bool) (string, error) {
+func md2storage(md string) (string, error) {
 	md = strings.TrimPrefix(md, "\xef\xbb\xbf")
 	md = strings.ReplaceAll(md, "\r\n", "\n")
 	md = strings.ReplaceAll(md, "\r", "\n")
@@ -55,14 +55,10 @@ func md2storage(md string, hybrid bool) (string, error) {
 		}
 		ls[i] = line{expandTabs(t), i + 1, t}
 	}
-	p := &mdp{hybrid: hybrid}
+	p := &mdp{}
 	bs, err := p.blocks(ls)
 	if err != nil {
 		return "", err
-	}
-	if n := len(p.stack); n > 0 {
-		f := p.stack[n-1]
-		return "", &MarkdownError{f.open, "storage fragment opens <" + f.name + "> that is never closed (missing ```storage close)"}
 	}
 	var sb strings.Builder
 	for _, b := range bs {
@@ -102,13 +98,6 @@ type block struct {
 type mdp struct {
 	taskID, depth, idepth int
 	inLink                bool
-	hybrid                bool
-	stack                 []frame // open ```storage open fragments
-}
-
-type frame struct {
-	name       string
-	line, open int // line of the tag, line of its fence
 }
 
 const (
@@ -324,23 +313,7 @@ func (p *mdp) blocks(ls []line) ([]block, error) {
 			return nil, &MarkdownError{no, "reference-style link definitions are not supported"}
 		}
 		if n, info, ok := fenceOpen(t); ok {
-			if p.hybrid {
-				if kind, isStorage, err := storageFence(info, no); err != nil {
-					return nil, err
-				} else if isStorage {
-					if p.depth != 1 {
-						return nil, &MarkdownError{no, "storage islands are only allowed at the top level, not inside lists or quotes"}
-					}
-					b, next, err := p.island(ls, i, n, kind)
-					if err != nil {
-						return nil, err
-					}
-					out = append(out, b)
-					i = next
-					continue
-				}
-			}
-			b, next, err := fenced(ls, i, n, info, p.hybrid)
+			b, next, err := fenced(ls, i, n, info)
 			if err != nil {
 				return nil, err
 			}
@@ -459,7 +432,7 @@ func join(bs []block) string {
 	return sb.String()
 }
 
-func fenced(ls []line, i, n int, info string, hybrid bool) (block, int, error) {
+func fenced(ls []line, i, n int, info string) (block, int, error) {
 	open := ls[i]
 	lang := ""
 	if f := strings.Fields(info); len(f) > 1 {
@@ -484,11 +457,6 @@ func fenced(ls []line, i, n int, info string, hybrid bool) (block, int, error) {
 			body := strings.ReplaceAll(strings.Join(code, "\n"), "]]>", "]]]]><![CDATA[>")
 			x += "<ac:plain-text-body><![CDATA[" + body + "]]></ac:plain-text-body></ac:structured-macro>"
 			return block{"code", x, open.no}, j + 1, nil
-		}
-		if hybrid {
-			if k, rest, ok := fenceOpen(t); ok && k >= n && rest != "" {
-				return block{}, 0, &MarkdownError{ls[j].no, "fence line inside a code block; a closing ``` is probably missing above"}
-			}
 		}
 		code = append(code, dedent(ls[j].raw, ind))
 	}

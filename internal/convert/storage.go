@@ -333,3 +333,287 @@ func dropped(oldStorage, newStorage string, skipRecreated bool) []string {
 	}
 	return out
 }
+
+// Strip rules for Strip (probe: "Hybrid format probe" in
+// docs/confluence-probe-2026-12-14.md). Normalize and Equal still ignore all
+// four attributes for the nothing-to-do comparison; these rules only decide
+// what Strip removes from the text.
+//
+//	attribute           on                         action  reason
+//	local-id            XHTML elements (p, li,     strip   the server never re-adds it and accepts
+//	                    ul, ol, h1-h6, td, th,             bodies without it (probe Q2)
+//	                    tr, table, ...)
+//	local-id            ac: elements               keep    not probed there
+//	ac:local-id         XHTML elements (tr, td,    strip   same as local-id (probe Q2)
+//	                    th, table, ...)
+//	ac:local-id         ac: elements (macros,      keep    not probed there; the id may be referenced
+//	                    layouts, ...)
+//	ac:macro-id         anywhere                   keep    some Marketplace macros key their stored data
+//	                                                       on it and the server would mint a new one
+//	ac:schema-version   anywhere, value exactly 1  strip   the server re-adds it (probe Q5)
+//	ac:schema-version   any other value            keep    the server would not restore it
+//
+// tagAttr is one attribute of a tag: its lower-cased name and unquoted
+// value, and the byte range [ws, end) of the attribute with the whitespace
+// in front of it.
+type tagAttr struct {
+	name, val string
+	ws, end   int
+}
+
+// tagAttrs lists the attributes of one open or self-closing tag, honouring
+// quotes, so text inside another attribute's value is never mistaken for an
+// attribute.
+func tagAttrs(tag string) []tagAttr {
+	isWS := func(c byte) bool { return c == ' ' || c == '\t' || c == '\r' || c == '\n' }
+	i := 1 // after '<'
+	for i < len(tag) && !isWS(tag[i]) && tag[i] != '/' && tag[i] != '>' {
+		i++
+	}
+	var out []tagAttr
+	for i < len(tag) {
+		ws := i
+		for i < len(tag) && isWS(tag[i]) {
+			i++
+		}
+		if i >= len(tag) || tag[i] == '/' || tag[i] == '>' {
+			break
+		}
+		ns := i
+		for i < len(tag) && !isWS(tag[i]) && tag[i] != '=' && tag[i] != '/' && tag[i] != '>' {
+			i++
+		}
+		a := tagAttr{name: strings.ToLower(tag[ns:i]), ws: ws}
+		j := i
+		for j < len(tag) && isWS(tag[j]) {
+			j++
+		}
+		if j < len(tag) && tag[j] == '=' {
+			j++
+			for j < len(tag) && isWS(tag[j]) {
+				j++
+			}
+			if j < len(tag) && (tag[j] == '"' || tag[j] == '\'') {
+				k := strings.IndexByte(tag[j+1:], tag[j])
+				if k < 0 {
+					break
+				}
+				a.val = tag[j+1 : j+1+k]
+				j += k + 2
+			} else {
+				vs := j
+				for j < len(tag) && !isWS(tag[j]) && tag[j] != '>' {
+					j++
+				}
+				a.val = tag[vs:j]
+			}
+			i = j
+		}
+		a.end = i
+		out = append(out, a)
+	}
+	return out
+}
+
+// strippable reports whether the table above strips attribute a on an
+// element called name.
+func strippable(a tagAttr, name string) bool {
+	switch a.name {
+	case "local-id", "ac:local-id":
+		return !strings.HasPrefix(name, "ac:")
+	case "ac:schema-version":
+		return a.val == "1"
+	}
+	return false
+}
+
+// stripTag removes the strippable attributes from one open or self-closing
+// tag (see the table above).
+func stripTag(tag, name string) string {
+	var sb strings.Builder
+	last := 0
+	for _, a := range tagAttrs(tag) {
+		if strippable(a, name) {
+			sb.WriteString(tag[last:a.ws])
+			last = a.end
+		}
+	}
+	sb.WriteString(tag[last:])
+	return sb.String()
+}
+
+// KeptIDs lists the id attributes of storage that Strip must not lose
+// (everything the table above does not strip: ac:macro-id, ids on ac:
+// elements, schema-version other than 1), as "element attr=value" strings
+// in document order. Callers compare them as a multiset.
+func KeptIDs(storage string) []string {
+	toks, _, err := scanXML(storage, false)
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, t := range toks {
+		if t.kind != kOpen && t.kind != kSelf {
+			continue
+		}
+		for _, a := range tagAttrs(storage[t.s:t.e]) {
+			switch a.name {
+			case "ac:macro-id", "local-id", "ac:local-id", "ac:schema-version":
+				if !strippable(a, t.name) {
+					out = append(out, t.name+" "+a.name+"="+a.val)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// ---- tag scanner ----
+
+type tk struct {
+	kind byte
+	name string // lower-case tag name
+	s, e int
+}
+
+const (
+	kText  = 't'
+	kOpen  = 'o'
+	kClose = 'c'
+	kSelf  = 's'
+	kOther = 'x' // CDATA, comment, processing instruction, doctype
+)
+
+type scanErr struct {
+	pos int
+	msg string
+}
+
+// scanXML splits src into tags and text. strict also checks that tags
+// balance and returns, for each open tag, the index of its closing tag.
+func scanXML(src string, strict bool) ([]tk, []int, *scanErr) {
+	var toks []tk
+	for i := 0; i < len(src); {
+		if src[i] != '<' {
+			j := strings.IndexByte(src[i:], '<')
+			if j < 0 {
+				j = len(src) - i
+			}
+			toks = append(toks, tk{kText, "", i, i + j})
+			i += j
+			continue
+		}
+		rest := src[i:]
+		end := func(term string, skip int) (int, bool) {
+			j := strings.Index(rest[skip:], term)
+			if j < 0 {
+				return 0, false
+			}
+			return i + skip + j + len(term), true
+		}
+		var e int
+		var ok bool
+		switch {
+		case strings.HasPrefix(rest, "<![CDATA["):
+			e, ok = end("]]>", 9)
+		case strings.HasPrefix(rest, "<!--"):
+			e, ok = end("-->", 4)
+		case strings.HasPrefix(rest, "<?"):
+			e, ok = end("?>", 2)
+		case strings.HasPrefix(rest, "<!"):
+			e, ok = end(">", 2)
+		default:
+			j := i + 1
+			closing := j < len(src) && src[j] == '/'
+			if closing {
+				j++
+			}
+			ns := j
+			for j < len(src) && !strings.ContainsRune(" \t\r\n/>", rune(src[j])) {
+				j++
+			}
+			name := strings.ToLower(src[ns:j])
+			if name == "" {
+				return nil, nil, &scanErr{i, "tag without a name"}
+			}
+			for j < len(src) && src[j] != '>' {
+				if src[j] == '"' || src[j] == '\'' {
+					k := strings.IndexByte(src[j+1:], src[j])
+					if k < 0 {
+						return nil, nil, &scanErr{i, "unterminated attribute value"}
+					}
+					j += k + 2
+					continue
+				}
+				j++
+			}
+			if j >= len(src) {
+				return nil, nil, &scanErr{i, "unterminated tag"}
+			}
+			e = j + 1
+			kind := byte(kOpen)
+			switch {
+			case closing:
+				kind = kClose
+			case src[j-1] == '/':
+				kind = kSelf
+			}
+			toks = append(toks, tk{kind, name, i, e})
+			i = e
+			continue
+		}
+		if !ok {
+			return nil, nil, &scanErr{i, "unterminated markup"}
+		}
+		toks = append(toks, tk{kOther, "", i, e})
+		i = e
+	}
+	if !strict {
+		return toks, nil, nil
+	}
+	match := make([]int, len(toks))
+	var stack []int
+	for i, t := range toks {
+		match[i] = -1
+		switch t.kind {
+		case kOpen:
+			stack = append(stack, i)
+		case kClose:
+			n := len(stack)
+			if n == 0 || toks[stack[n-1]].name != t.name {
+				return nil, nil, &scanErr{t.s, "unbalanced closing tag </" + t.name + ">"}
+			}
+			match[stack[n-1]] = i
+			stack = stack[:n-1]
+		}
+	}
+	if len(stack) > 0 {
+		return nil, nil, &scanErr{toks[stack[len(stack)-1]].s, "unclosed tag <" + toks[stack[len(stack)-1]].name + ">"}
+	}
+	return toks, match, nil
+}
+
+// Strip removes the editor ids the server does not need (see the table above)
+// from a storage body and changes nothing else: every other byte, including
+// attribute order, entities, CDATA and comments, is kept. Text that is not
+// well-formed enough to scan is returned as is.
+func Strip(storage string) string {
+	toks, _, err := scanXML(storage, false)
+	if err != nil {
+		return storage
+	}
+	var sb strings.Builder
+	last := 0
+	for _, t := range toks {
+		if t.kind != kOpen && t.kind != kSelf {
+			continue
+		}
+		if s := stripTag(storage[t.s:t.e], t.name); s != storage[t.s:t.e] {
+			sb.WriteString(storage[last:t.s])
+			sb.WriteString(s)
+			last = t.e
+		}
+	}
+	sb.WriteString(storage[last:])
+	return sb.String()
+}

@@ -1,6 +1,6 @@
 ---
 name: cfl
-description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Placeholder: reading, attachment download and the raw api passthrough only."
+description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Reading, page writes, attachment download and the raw api passthrough."
 metadata:
   version: "0.1.0"
 ---
@@ -19,15 +19,22 @@ metadata:
 - `cfl page ancestors PAGE` lists the pages above PAGE, root first, parent last: columns `id type title`. No `--limit`. Titles take one extra request; on failure they are empty with a `warning:`.
 - `cfl comment list PAGE [--inline] [--limit 25]` lists footer comments, or inline ones: columns `id author created parent body` (`--inline`: `id author created resolved body`). Bodies are markdown on one line (`\n` for a break); `--json` keeps real newlines, fields `id,author,authorId,created,parentId,resolved,body`. Authors are names from one lookup; an id it does not know (or a failed lookup, with a `warning:`) stays the account id.
 - `cfl attachment list PAGE [--limit 50]` lists files: columns `id title size mediaType updated` (size in bytes), `--json` fields `id,title,size,mediaType,pageId,version,created`.
-- `cfl attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force]` saves files (the only command that writes local files; it changes nothing in Confluence). ID is `att123` or `123`; `--name` is a case-insensitive glob on the title. Everything is planned first; a problem (missing `--dir`, existing file without `--force`, unsafe name, unknown id) is one `error:` line, nothing written, exit 1. `--dry-run` prints `would save ID NAME (N bytes) to PATH` per file and downloads nothing. Output `saved ID NAME (N bytes) to PATH`. One failed file does not stop the others (exit 1). `--json` fields `id,title,size,pageId,path,dryRun,overwrite`.
+- `cfl attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force]` saves files (changes nothing in Confluence); everything is planned first, a problem is one `error:` line and nothing is written (exit 1). `--dry-run` prints `would save ID NAME (N bytes) to PATH`. Output `saved ID NAME (N bytes) to PATH`. More: [references/reads.md](references/reads.md).
 - `cfl label list PAGE [--limit 25]` lists labels: columns `name prefix id`, `--json` fields `id,name,prefix`.
 - Every PAGE above is an id, a page URL on the configured site, or `KEY:Title`; one PAGE per call. A page that does not exist or is not visible exits 1 with `page ID not found or not visible to this account`.
 - `cfl api get PATH [--max-bytes 65536]` prints the response body of a GET as received. PATH is site-relative and starts `/wiki/` (a query string is allowed; a URL, `..`, `%2e`, `%2f` or a backslash is a usage error, nothing sent). A body over `--max-bytes` (0 for all) is cut at a line boundary: `warning: body cut at N bytes` and `more: --max-bytes 0`. A 2xx answer that is not JSON is an error.
 - `cfl api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]` is SENT right away: `--dry-run` prints `would POST PATH (N bytes)` plus the compact body and sends nothing (`dry run: drop --dry-run to send` on stderr; with `--json` one line `dryRun,method,path,body`). `--body` is JSON text, `@FILE` or `-` for stdin and is checked as JSON first (usage error otherwise).
 - `cfl api search WORDS... [--method M] [--limit 20]` finds endpoints offline (`METHOD PATH summary`; no match exits 1); `cfl api describe METHOD PATH` shows parameters, body and any `cfl` command that wraps it. No credentials needed.
-- `cfl page create` and `cfl page update` write pages (dry run unless `--apply`); details in [references/writes.md](references/writes.md). To only READ, use the default `--format markdown`. To EDIT a page: `cfl page view PAGE --format hybrid --body-only > f.md`, change only the markdown parts and keep every ```storage island as is, then `cfl page update PAGE --format hybrid --file f.md --expected-version N` (dry run), then add `--apply`. Never delete an island holding `ac:inline-comment-marker` unless you mean to delete that text. `--format raw` is for handling storage XML yourself.
-- Read details: [references/reads.md](references/reads.md).
+- `cfl page create` and `cfl page update` write pages (dry run unless `--apply`); details in [references/writes.md](references/writes.md).
 - `cfl version` prints the version, the same as `cfl --version`.
+
+## Which format
+
+- Read content: `cfl page view` (markdown, lossy). Never feed it back to `page update`.
+- New page: markdown, the `page create` default; `--format raw` (storage XML) for macros, layouts, colours, mentions or page links.
+- Edit a page: `cfl page view PAGE --format stripped --body-only > f.xml`, edit, `cfl page update PAGE --format stripped --file f.xml --expected-version N` (dry run, then `--apply`). Exact: keeps macros, comments and formatting.
+- `update --format markdown` only for plain text you fully own; read the `update drops N items` warning. `--format raw` for the server's exact bytes.
+- Never delete an `ac:inline-comment-marker` unless deleting that text on purpose.
 
 Output is TSV with one header row. Status goes to stderr: `more: --limit 0` when the list was capped, `no results` when empty. Do not add `2>&1` or `2>/dev/null`.
 

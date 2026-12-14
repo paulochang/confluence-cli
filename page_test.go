@@ -19,8 +19,8 @@ func TestPageViewGoldens(t *testing.T) {
 	ctGolden(t, "page_view_partial_failure", "page", "view", "100009", "100999", "EX:No Such Page", "100009", "--format", "raw")
 	ctGolden(t, "page_view_json_multi", "page", "view", "100009", "100005", "--json", "--format", "raw", "--max-bytes", "120")
 	ctGolden(t, "page_view_markdown", "page", "view", "100003")
-	ctGolden(t, "page_view_hybrid", "page", "view", "100009", "--format", "hybrid")
-	ctGolden(t, "page_view_hybrid_body_only", "page", "view", "100005", "--format", "hybrid", "--body-only")
+	ctGolden(t, "page_view_stripped", "page", "view", "100007", "--format", "stripped", "--max-bytes", "600")
+	ctGolden(t, "page_view_stripped_body_only", "page", "view", "100005", "--format", "stripped", "--body-only")
 	ctGolden(t, "page_view_body_only", "page", "view", "100009", "--format", "raw", "--body-only")
 }
 

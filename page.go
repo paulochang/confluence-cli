@@ -18,19 +18,19 @@ const pageViewTrailer = `PAGE is a page id, a page URL on the configured site, o
 Several pages are separated by a line that is exactly ---. With --json, one
 page is an object and several are one array.
 JSON fields: id,title,type,space,version,updated,url,body,truncated
-markdown = compact read (lossy); hybrid = exact, for edits (markdown plus
-` + "```storage" + ` islands); raw = storage format unchanged.
+markdown = compact read (lossy); stripped = storage without editor ids the
+server does not need, exact for edits; raw = storage unchanged.
 Environment: see cfl -h
 `
 
 var pageViewLeaf = leafDef{
 	short: "print pages as text",
-	help: `usage: cfl page view PAGE... [--format markdown|hybrid|raw] [--max-bytes 32768] [--body-only] [--json]
+	help: `usage: cfl page view PAGE... [--format markdown|stripped|raw] [--max-bytes 32768] [--body-only] [--json]
 Print each page as header lines (id, title, type, space, version, updated, url),
 a blank line and the body.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
-		fs.StringVar(&o.format, "format", "markdown", "body as `FORMAT` markdown, hybrid or raw")
+		fs.StringVar(&o.format, "format", "markdown", "body as `FORMAT` markdown, stripped or raw")
 		fs.Var(&o.maxBytes, "max-bytes", "cut each body after `N` bytes (markdown 32768, else 0 = no cut)")
 		fs.BoolVar(&o.bodyOnly, "body-only", false, "print only the body of one PAGE, never cut")
 		fs.BoolVar(&o.json, "json", false, "print one compact JSON line per page")
@@ -183,8 +183,8 @@ func viewOne(c *ctx, cl *client.Client, res *resolver, o *options, limit int, re
 		return nil, false, fmt.Errorf("page %s: %w", id, err)
 	}
 	body := p.Body.Storage.Value
-	if o.format == "hybrid" {
-		body = convert.ToHybrid(body)
+	if o.format == "stripped" {
+		body = convert.Strip(body)
 	}
 	if o.format == "markdown" {
 		r, err := convert.StorageToMarkdown(body)
@@ -266,10 +266,10 @@ func cutBody(body string, max int) (string, int, bool) {
 // (XHTML), unchanged; "storage" was its old name and is refused on purpose.
 func checkFormat(format, hint string) error {
 	switch format {
-	case "markdown", "hybrid", "raw":
+	case "markdown", "stripped", "raw":
 		return nil
 	case "storage":
 		return usageError{"--format storage was renamed to raw", hint}
 	}
-	return usageError{fmt.Sprintf("--format must be markdown, hybrid or raw, got %q", format), hint}
+	return usageError{fmt.Sprintf("--format must be markdown, stripped or raw, got %q", format), hint}
 }
