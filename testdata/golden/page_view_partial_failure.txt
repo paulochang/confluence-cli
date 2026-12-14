@@ -1,0 +1,25 @@
+$ cfl page view 100009 100999 EX:No Such Page 100009 --format storage
+# exit 1
+# stdout
+id: 100009
+title: Example Page 4
+type: live
+space: LV
+version: 2
+updated: 2026-11-30
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4
+
+<p local-id="00000000-0000-4000-8000-000000000258" />
+---
+id: 100009
+title: Example Page 4
+type: live
+space: LV
+version: 2
+updated: 2026-11-30
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4
+
+<p local-id="00000000-0000-4000-8000-000000000258" />
+# stderr
+error: page 100999 not found or not visible to this account
+error: EX:No Such Page: no page titled "No Such Page" in space EX; try: cfl page find --space EX --title 'No Such Page'

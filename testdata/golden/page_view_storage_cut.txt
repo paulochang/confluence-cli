@@ -1,0 +1,15 @@
+$ cfl page view 100003 --format storage --max-bytes 300
+# exit 0
+# stdout
+id: 100003
+title: Example Page 1
+type: page
+space: EX
+version: 20
+updated: 2025-02-28
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100003/Example+Page+1
+
+<p><br /></p><p>Sumd / Rsit tconsectetu teturadip</p><table class="relative-table" style="width: 64.9267%;"><colgroup><col style="width: 27.22%;" /><col style="width: 14.017%;" /><col style="width: 14.017%;" /><col style="width: 14.3787%;" /><col style="width: 10.9423%;" /><col style="width: 32.3747
+# stderr
+warning: page 100003: body cut at 300 bytes
+more: --max-bytes 0

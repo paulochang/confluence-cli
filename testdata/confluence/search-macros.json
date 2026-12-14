@@ -1,0 +1,143 @@
+{
+ "results": [
+  {
+   "content": {
+    "id": "100003",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 1",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100003/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100003/Example+Page+1",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100003",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 1",
+   "excerpt": "Remi / Mdol itametconse onsectetu\nTurad Isci\nMipsumd Olorsi\nAmetconsect\nSectetu\nRadi\nCing\nPsumdo\nOrsit e\nCtetu Dipisc Ore um sitametco co Etura piscin: Emips\nDolorsita:\nTam Nsecte Uradi s Ipsu\n&quot;Lor Metconsecte Ectetur Adipis&quot;\nLor Su",
+   "url": "/spaces/EX/pages/100003/Example+Page+1",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2025-02-28T08:33:28.000Z",
+   "friendlyLastModified": "Feb 28, 2025",
+   "score": 0.0
+  },
+  {
+   "content": {
+    "id": "100005",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 2",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100005/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100005/Example+Page+2",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100005",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 2",
+   "excerpt": "Rs tcon te Ipis&#39;r mdolorsita itame on tu iscingel mipsum olors amet/sect rad cing Psu orsitam (etcon &quot;cteturad dipisc oremips umdo&quot; si con etu pis) emi dolors tam nsect uradi\nScingelit ipsumdo\nLorsitame: metc ec adip lore\nSumdolors rsi: tcon te ipi remi md ita Onse tur isci mip olorsitam ametc se ra cingelits\nPsum or etconse\nCtet Dipisc or umdolorsit sitam/c",
+   "url": "/spaces/EX/pages/100005/Example+Page+2",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2019-03-20T14:19:43.000Z",
+   "friendlyLastModified": "Mar 20, 2019",
+   "score": 0.0
+  },
+  {
+   "content": {
+    "id": "100007",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 3",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100007/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100007/Example+Page+3",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100007",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 3",
+   "excerpt": "Etur pis emips dol tamet nsec uradipiscing sc ips, lorsit met ectet adipi\nLoremi sumdolors rsitamet tcons te Ip re Md Itametco Onsect Turadip\n iscinge mipsumdolor\nOl amet sec radi cin psumdolor orsita etcon cte di ore umdolorsi sitametc\n\nCon Eturadi Piscing\nEmi dolorsitam Tametconsec /",
+   "url": "/spaces/EX/pages/100007/Example+Page+3",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2026-12-01T10:13:22.000Z",
+   "friendlyLastModified": "Dec 01, 2026",
+   "score": 0.0
+  }
+ ],
+ "start": 0,
+ "limit": 3,
+ "size": 3,
+ "totalSize": 7072,
+ "cqlQuery": "type = page AND macro in ( code , info , expand )",
+ "searchDuration": 262,
+ "archivedResultCount": 0,
+ "_links": {
+  "base": "https://example.atlassian.net/wiki",
+  "context": "/wiki",
+  "next": "/rest/api/search?next=true&cursor=Y3Vyc29yLTE=&limit=3&start=3&cql=type%3Dpage%20AND%20macro%20in%20(code%2Cinfo%2Cexpand)",
+  "self": "https://example.atlassian.net/wiki/rest/api/search?cql=type%3Dpage%20AND%20macro%20in%20(code%2Cinfo%2Cexpand)"
+ }
+}

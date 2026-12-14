@@ -45,3 +45,88 @@ Read-only probe run before building commit 1 (config and client core): the envel
 - A real 401 body (not seen: every bad credential returned 403).
 - Whether the gateway route works for a scoped token that has Confluence scopes (only a Jira-scoped token was tried).
 - Rate-limit headers under load (`Retry-After`, `X-RateLimit-*`): none seen.
+
+## Commit 2 probe (page bodies, live docs, lookup)
+
+Read-only, classic token via the 1Password Environment, all GET, 12 requests, all 200. No retries of a request; one `op run` call failed on the 1Password session (rc 9, nothing sent) and was run again.
+
+Requests sent (paths under `/wiki`):
+
+1. `GET /rest/api/search?cql=type=page AND macro in (code,info,expand)&limit=3` (200; the `macro` CQL field is accepted, 3 results of 7000+, so no fallback query was needed)
+2. `GET /api/v2/pages/{id}?body-format=storage` on 3 of those pages (200 x3)
+3. `GET /api/v2/pages?subtype=live&limit=2` (200, 2 live docs)
+4. `GET /api/v2/pages/{liveId}?body-format=storage`, `GET /api/v2/pages/{liveId}/versions?limit=2`, `GET /api/v2/pages/{pageId}/versions?limit=2` (200 x3)
+5. `GET /api/v2/spaces?keys={KEY}`, `GET /api/v2/spaces/{spaceId}` (200 x2)
+6. `GET /api/v2/pages?space-id={id}&title={exact}&status=current`, then the same with the title's case swapped (200 x2)
+
+### Questions and answers
+
+| Question | Answer |
+|---|---|
+| Where is the body on a single page read? | `body.storage.value` (string) with sibling `representation: "storage"`. Only the asked-for format key is present. |
+| Fields of a single page | `id, status, title, spaceId, parentId, parentType, authorId, ownerId, lastOwnerId (null), createdAt, position, version{number,message,minorEdit,authorId,createdAt,ncsStepVersion}, body, _links{webui,editui,edituiv2,tinyui,base}`. `_links.base` is present on single reads (the list items lack it). `webui` is relative to `base` (`/spaces/KEY/pages/ID/Slug`). |
+| `parentId`/`parentType` | Both present on every page read here (`parentType: "page"`). Not probed for a root page, so absence for homepages is untested. |
+| `subtype` on single reads | Normal page: key absent. Live doc: `"subtype": "live"`. Same in the `subtype=live` list. |
+| Live doc vs page | Same field set; only `subtype` differs. `status: current`, `version.number` starts at 1 and counts edits (this one: 2), `body.storage.representation: storage`. Its title and slug come from a placeholder name ("Untitled live doc ..."). The sample was nearly empty (`<p local-id="..." />`), so rich live content was not seen. |
+| `versions` for a live doc | Lists history like a page: 2 entries, numbers 2 and 1, newest first. |
+| `versions` shape | `results[]` of `{number, message, minorEdit, createdAt, authorId, page{id,title,body:{}}}`, `_links.next` (`/wiki/api/v2/pages/ID/versions?limit=2&cursor=...`, `/wiki` prefix kept) plus `base`. A page with more history has `next`; the live doc with 2 versions had none. |
+| Space by key | `GET /spaces?keys=K` returns the usual list envelope `{results:[...],_links:{base}}`; the result has `id, key, name, type, status, authorId, spaceOwnerId, homepageId, createdAt, icon, description (null), currentActiveAlias, _links.webui`. A personal `~` key was not at hand, so `keys=~...` is untested. |
+| Space by id | `GET /spaces/{id}`: same fields as the list item, `description` is an object (`{}`), no envelope. |
+| Title lookup, exact | `GET /pages?space-id&title&status=current` returns the page (1 result), envelope `{results,_links{base}}`, no `next`. `body` is `{}` without `body-format`. |
+| Title lookup, case changed | Also returns the same single page: the title match is case-insensitive. So `KEY:Title` can return a page whose title differs in case, and two titles that differ only in case cannot coexist in a space (not tested). |
+| CQL search shape | v1 envelope `{results[],start,limit,size,totalSize,cqlQuery,searchDuration,archivedResultCount,_links}`. Result: `content{id,type,status,title,childTypes,macroRenderedOutput,restrictions,_expandable,_links}`, `title, excerpt, url, resultGlobalContainer{title,displayUrl}, breadcrumbs, entityType, iconCssClass, lastModified, friendlyLastModified, score`. `excerpt` has HTML entities and newlines. `url` and `content._links.webui` are relative to `base` without `/wiki`; `content._links.self` is absolute. |
+| Search paging | `_links.next` is `/rest/api/search?next=true&cursor=...` WITHOUT the `/wiki` prefix and without the original query (unlike v2, which has `/wiki/api/v2/...` and keeps the query). `_links.context` is `/wiki`. |
+
+### Storage inventory (3 pages, 57 KB)
+
+Macros (`ac:structured-macro`): status 59, expand 9, info 4, view-file 3, toc 2, multimedia 2, viewpdf 1, note 1, warning 1. No `code` macro, so CDATA, `ac:plain-text-body` and the code `language` parameter were not seen. Macro parameters seen: title, colour, name, containerLevel, maxLevel.
+
+Other elements: `ac:parameter` 195, `ac:rich-text-body` 15, `ri:attachment` 17, `ac:image` 11, `ac:layout` 1 / `ac:layout-section` 8 / `ac:layout-cell` 9, `ac:emoticon` 7, `ac:link` 6 with `ri:page` 6, `ac:adf-mark` 4, `ac:inline-comment-marker` 1. Plain HTML: p, br, strong, span (with `style`), h3/h4, ul/ol/li (`start` attribute), table with colgroup/th/td (`rowspan`, `colspan`, `data-highlight-colour`, `data-table-width`), a href, div. Not seen: `ri:user` mentions, `ac:task-list`, `time`, `ac:plain-text-body`, CDATA.
+
+Surprises for the converter:
+- `ac:macro-id` and `ac:schema-version` on every macro; `ac:local-id` on layout sections/cells and macros, and a bare `local-id` attribute on `p` and other block elements (126 in one page, none in the two older pages). Normalising must strip `local-id` as well as `ac:local-id`.
+- Empty block elements come as self-closing `<p local-id="..." />`.
+- Entities: `&nbsp; &quot; &amp; &ldquo; &rdquo; &rsquo;` (named, no numeric). Text can contain `&nbsp;` only paragraphs.
+- Status lozenges are macros with `title`, `colour` parameters and no body (59 on one page).
+- `ac:emoticon` carries `ac:name`, `ac:emoji-shortname`, `ac:emoji-id`, `ac:emoji-fallback`.
+- `ac:image` has `ac:width/height/align/layout/alt/original-width/...` and a nested `ri:attachment ri:filename` (also `ri:version-at-save`).
+- `ac:adf-mark`, `ac:inline-comment-marker ac:ref` wrap text; info/note/warning/expand/view-file use `ac:rich-text-body`; layouts use `ac:type`, `ac:breakout-mode`.
+- `ac:link` here is `<ac:link><ri:page ri:space-key=".." ri:content-title=".." /></ac:link>` with no link body: the text must come from the page title, and the `ri:space-key` can point to another space.
+
+### Facts that differ from docs/plan.md
+
+- `GET /search` `next` has no `/wiki` prefix and drops the query: the "take only the cursor value" rule fits, but the rebuild must use `/wiki/rest/api/search` plus the original CQL (the v2 `/wiki` prefix assumption does not hold for v1).
+- Title lookup is case-insensitive; the plan's "0 or >1 matches refuse" still holds, but the single match may differ in case from the user's input.
+- Single-page reads give `subtype` only for live docs (absent, not `page`, for normal pages): `type: page|live` must default to `page` when the key is missing.
+- Live doc `versions` do list history, so the plan's "capabilities a live doc lacks" cannot assume versions are missing.
+- Storage has bare `local-id` attributes besides `ac:local-id`/`ac:macro-id`; the "nothing to do" normalisation in the plan names only the latter two.
+- A scoped Jira token was not needed here; classic token only.
+
+### Fixtures saved
+
+All under testdata/confluence/. Hosts, space keys, titles, names and ids replaced; ids renumbered consistently across files (`100001+`); account ids zeroed; cursors and `tinyui` replaced; dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| page-storage-1.json | `/pages/{id}?body-format=storage` (tables, status macros, page links, emoticons) | envelope sanitised; body keeps every element, attribute name and macro, all text replaced by same-length filler, hrefs `https://example.com/`, `ri:*` values `Example Page`/`EX`/`example.png`, ids dummy UUIDs |
+| page-storage-2.json | same (expand, info, toc, images) | same |
+| page-storage-3.json | same (layouts, `local-id`, view-file, warning, note, lists) | same |
+| page-live.json | `/pages/{liveId}?body-format=storage` | envelope; body is one empty paragraph with a dummy `local-id` |
+| page-versions.json | `/pages/{id}/versions?limit=2` | ids, titles, accounts, cursor replaced; `next` kept |
+| page-live-versions.json | `/pages/{liveId}/versions?limit=2` | same |
+| space-by-key.json | `/spaces?keys=K` | key, name, ids, owner replaced |
+| space-single.json | `/spaces/{id}` | same |
+| pages-by-title.json | `/pages?space-id&title&status=current` | envelope sanitised, `body: {}` |
+| pages-by-title-case.json | same, case-swapped title | same (identical result to the exact match) |
+| search-macros.json | `/rest/api/search?cql=...&limit=3` | titles, excerpts (same-length filler), urls, container title, ids, cursor replaced |
+
+Note: macro parameter values (including status `colour`) are filler, so converter tests see the structure but not real parameter values. The tooling used to sanitise is outside the repo.
+
+### Open items
+
+- No `code` macro, `ac:plain-text-body`/CDATA, mentions (`ri:user`), task lists, `time`, or `ri:url` were in the sample; the converter tests need hand-written storage for these.
+- The live doc sampled was empty; a live doc with real content, headings or a table is untested.
+- Personal space `~` key through `spaces?keys=` untested.
+- Whether titles differing only in case can coexist in one space.
+- Page without a parent (space homepage): `parentId`/`parentType` shape untested.
+- Search `next` for a second page was not followed.

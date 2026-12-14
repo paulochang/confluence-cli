@@ -1,0 +1,25 @@
+$ cfl page view 100009 100005 --format storage --max-bytes 150
+# exit 0
+# stdout
+id: 100009
+title: Example Page 4
+type: live
+space: LV
+version: 2
+updated: 2026-11-30
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4
+
+<p local-id="00000000-0000-4000-8000-000000000258" />
+---
+id: 100005
+title: Example Page 2
+type: page
+space: EX
+version: 8
+updated: 2019-03-20
+url: https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2
+
+<ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="00000000-0000-4000-8000-000000000061"><ac:rich-text-body><p>Lo sumd rs Tcon't i
+# stderr
+warning: page 100005: body cut at 150 bytes
+more: --max-bytes 0

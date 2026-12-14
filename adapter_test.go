@@ -103,6 +103,16 @@ func ctLeafList() []ctLeaf {
 			Golden:  true,
 		},
 		{
+			Path:    []string{"page", "view"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("page view") },
+			MinArgs: 1,
+			MaxArgs: -1,
+			Args:    []string{"100009"}, // the live doc: its body is one empty paragraph
+			Kind:    "read",
+			JSON:    true,
+			Golden:  true,
+		},
+		{
 			Path:      []string{"space", "list"},
 			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("space list") },
 			MaxArgs:   0,
@@ -154,7 +164,10 @@ func ctRunCLI(t *testing.T, args ...string) ctResult {
 var ctLastRequests []string
 
 // ctOpts shapes the fake.
-type ctOpts struct{ noPersonal bool }
+type ctOpts struct {
+	noPersonal bool
+	bigPage    bool // page 100003 carries ctBigStorage instead of its fixture body (made up: the fixture is under the 32 KB markdown cap)
+}
 
 const ctGoodToken = "good-token-1234"
 
@@ -164,18 +177,33 @@ const ctGoodToken = "good-token-1234"
 // nil (TestMain), so neither the real keychain nor the user's config is read.
 func ctRunFull(t *testing.T, opts ctOpts, token string, args ...string) ctResult {
 	t.Helper()
-	f := newCtFake(t, opts)
-	t.Setenv("CFL_CONFIG", filepath.Join(t.TempDir(), "none.json"))
-	t.Setenv("CONFLUENCE_URL", f.srv.URL)
-	t.Setenv("CONFLUENCE_EMAIL", "ann@example.com")
-	t.Setenv("CONFLUENCE_TOKEN", token)
+	f := ctSetupFake(t, opts, token)
+	args = append([]string(nil), args...)
+	for i := range args { // {SITE} stands for the fake's URL
+		args[i] = strings.ReplaceAll(args[i], "{SITE}", f.srv.URL)
+	}
 	var out, errb bytes.Buffer
 	code := run(args, &out, &errb)
 	f.mu.Lock()
 	ctLastRequests = append([]string(nil), f.reqs...)
 	f.mu.Unlock()
-	return ctResult{Stdout: out.String(), Stderr: errb.String(), Code: code,
+	// The fake's port changes per run: goldens see a fixed host instead.
+	fixed := func(b bytes.Buffer) string {
+		return strings.ReplaceAll(b.String(), f.srv.URL, "https://example.atlassian.net")
+	}
+	return ctResult{Stdout: fixed(out), Stderr: fixed(errb), Code: code,
 		Work: int(f.work.Load()), Writes: int(f.writes.Load())}
+}
+
+// ctSetupFake starts a fake and points the CLI's configuration at it.
+func ctSetupFake(t *testing.T, opts ctOpts, token string) *ctFake {
+	t.Helper()
+	f := newCtFake(t, opts)
+	t.Setenv("CFL_CONFIG", filepath.Join(t.TempDir(), "none.json"))
+	t.Setenv("CONFLUENCE_URL", f.srv.URL)
+	t.Setenv("CONFLUENCE_EMAIL", "ann@example.com")
+	t.Setenv("CONFLUENCE_TOKEN", token)
+	return f
 }
 
 // ctFake is a counting Confluence fake serving the sanitised probe fixtures in
@@ -208,8 +236,16 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 		case !strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") || !ctAuthOK(r):
 			w.WriteHeader(403) // what Confluence answers to any bad credential (probe 2026-12-14)
 			w.Write(ctFixture(t, "error-403-cannot-access.json"))
+		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":
+			f.spaceByKey(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces":
 			f.spaces(t, w, r)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/spaces/"):
+			f.spaceByID(t, w, strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/spaces/"))
+		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/pages":
+			f.pagesByTitle(t, w, r)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/"):
+			f.page(t, w, r, strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/pages/"))
 		default:
 			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
 			w.WriteHeader(404)
@@ -271,4 +307,87 @@ func (f *ctFake) spaces(t *testing.T, w http.ResponseWriter, r *http.Request) {
 // package, and in internal/config through its envValue helper.
 func ctEnvVars(t *testing.T) []string {
 	return ctEnvVarsInSource(t, []string{".", "internal/config", "internal/client"}, "envValue")
+}
+
+// Fake data for the page commands (ids from the probe fixtures, 2026-12-14).
+// Real responses: page-storage-1..3 (ids 100003, 100005, 100007), page-live
+// (100009), space-by-key, space-single, pages-by-title. Made up: the space
+// 100010 that the live doc lives in, space keys other than EX, and the pair of
+// pages "Twin"/"TWIN" in space 100002.
+var ctPageFixtures = map[string]string{
+	"100003": "page-storage-1.json", "100005": "page-storage-2.json",
+	"100007": "page-storage-3.json", "100009": "page-live.json",
+}
+
+func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id string) {
+	if r.URL.Query().Get("body-format") != "storage" {
+		t.Errorf("page read without body-format=storage: %s", r.URL.RequestURI())
+	}
+	if name, ok := ctPageFixtures[id]; ok {
+		raw := ctFixture(t, name)
+		if f.opts.bigPage && id == "100003" {
+			var p map[string]any
+			json.Unmarshal(raw, &p)
+			p["body"].(map[string]any)["storage"].(map[string]any)["value"] = ctBigStorage(t)
+			raw, _ = json.Marshal(p)
+		}
+		w.Write(raw)
+		return
+	}
+	w.WriteHeader(404)
+	w.Write(ctFixture(t, "error-404-v2.json"))
+}
+
+func (f *ctFake) spaceByKey(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	if r.URL.Query().Get("keys") == "EX" {
+		w.Write(ctFixture(t, "space-by-key.json"))
+		return
+	}
+	w.Write([]byte(`{"results":[],"_links":{"base":"https://example.atlassian.net/wiki"}}`))
+}
+
+func (f *ctFake) spaceByID(t *testing.T, w http.ResponseWriter, id string) {
+	switch id {
+	case "100002":
+		w.Write(ctFixture(t, "space-single.json"))
+	case "100010": // made up: the space of the live doc, same shape
+		var s map[string]any
+		json.Unmarshal(ctFixture(t, "space-single.json"), &s)
+		s["id"], s["key"] = "100010", "LV"
+		b, _ := json.Marshal(s)
+		w.Write(b)
+	default:
+		w.WriteHeader(404)
+		w.Write(ctFixture(t, "error-404-v2.json"))
+	}
+}
+
+// pagesByTitle serves GET /pages?space-id&title&status=current. The server
+// matches titles case-insensitively (probe): "Example Page 1" in any case gets
+// the real response; "twin" gets two made-up pages.
+func (f *ctFake) pagesByTitle(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("status") != "current" {
+		t.Errorf("title lookup without status=current: %s", r.URL.RequestURI())
+	}
+	switch {
+	case q.Get("space-id") == "100002" && q.Get("title") == "Example Page 1":
+		w.Write(ctFixture(t, "pages-by-title.json"))
+	case q.Get("space-id") == "100002" && strings.EqualFold(q.Get("title"), "example page 1"):
+		w.Write(ctFixture(t, "pages-by-title-case.json"))
+	case q.Get("space-id") == "100002" && strings.EqualFold(q.Get("title"), "twin"):
+		w.Write([]byte(`{"results":[{"id":"100021","title":"Twin","status":"current","spaceId":"100002"},{"id":"100022","title":"TWIN","status":"current","spaceId":"100002"}],"_links":{}}`))
+	default:
+		w.Write([]byte(`{"results":[],"_links":{"base":"https://example.atlassian.net/wiki"}}`))
+	}
+}
+
+// ctBigStorage is the body of page 100003 under ctOpts.bigPage: the fixture
+// body followed by enough top-level paragraphs to exceed 40 KB.
+func ctBigStorage(t *testing.T) string {
+	var page struct {
+		Body struct{ Storage struct{ Value string } }
+	}
+	json.Unmarshal(ctFixture(t, "page-storage-1.json"), &page)
+	return page.Body.Storage.Value + strings.Repeat("<p>Filler paragraph that is not in the real page.</p>\n", 200)
 }

@@ -4,7 +4,7 @@ A Confluence Cloud command-line client, written for agents first and humans seco
 
 ## Status
 
-Early. The commands are `cfl space list` (read-only: key, id, name, type, homepage; `--type`, `--limit`, `--json`), `cfl version` and `cfl --version`. The rest are planned in [docs/plan.md](docs/plan.md); the architecture decisions are in [docs/ADR.md](docs/ADR.md). The agent skill in `skill/cfl` is a placeholder.
+Early. The commands are `cfl page view PAGE...` (id, URL or `KEY:Title`; markdown or storage body), `cfl space list` (read-only: key, id, name, type, homepage; `--type`, `--limit`, `--json`), `cfl version` and `cfl --version`. The rest are planned in [docs/plan.md](docs/plan.md); the architecture decisions are in [docs/ADR.md](docs/ADR.md). The agent skill in `skill/cfl` is a placeholder.
 
 ## Configuration
 

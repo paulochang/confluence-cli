@@ -1,0 +1,35 @@
+{
+ "results": [
+  {
+   "authorId": "557058:00000000-0000-0000-0000-000000000000",
+   "parentType": "page",
+   "parentId": "100001",
+   "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+   "createdAt": "2019-03-19T15:17:05Z",
+   "lastOwnerId": null,
+   "position": 2,
+   "version": {
+    "number": 20,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2025-02-28T08:33:28.000Z",
+    "ncsStepVersion": "1"
+   },
+   "id": "100003",
+   "spaceId": "100002",
+   "body": {},
+   "status": "current",
+   "title": "Example Page 1",
+   "_links": {
+    "editui": "/spaces/EX/pages/edit-v2/100003",
+    "webui": "/spaces/EX/pages/100003/Example+Page+1",
+    "edituiv2": "/spaces/EX/pages/edit-v2/100003",
+    "tinyui": "/x/AAAA"
+   }
+  }
+ ],
+ "_links": {
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

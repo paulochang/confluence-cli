@@ -1,0 +1,32 @@
+{
+ "results": [
+  {
+   "number": 20,
+   "message": "",
+   "minorEdit": false,
+   "authorId": "557058:00000000-0000-0000-0000-000000000000",
+   "createdAt": "2025-02-28T08:33:28.000Z",
+   "page": {
+    "body": {},
+    "title": "Example Page 1",
+    "id": "100003"
+   }
+  },
+  {
+   "number": 19,
+   "message": "",
+   "minorEdit": false,
+   "authorId": "557058:00000000-0000-0000-0000-000000000000",
+   "createdAt": "2025-02-28T08:32:03.000Z",
+   "page": {
+    "body": {},
+    "title": "Example Page 1",
+    "id": "100003"
+   }
+  }
+ ],
+ "_links": {
+  "next": "/wiki/api/v2/pages/100003/Example+Page+1?limit=2&cursor=Y3Vyc29yLTE=",
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

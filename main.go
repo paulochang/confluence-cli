@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/paulochang/confluence-cli/internal/client"
@@ -31,6 +32,7 @@ const rootHelp = `cfl: read Confluence Cloud from the command line.
 usage: cfl COMMAND [flags]; cfl COMMAND -h shows a command's flags.
 
 Commands:
+  page view PAGE... [--format markdown|storage] [--max-bytes 32768] [--json]
   space list [--type global|personal] [--limit 25] [--json]
   version   print the version
 
@@ -56,9 +58,11 @@ type leafDef struct {
 
 // options holds the parsed flags of a leaf.
 type options struct {
-	json  bool
-	limit int
-	typ   string
+	json     bool
+	limit    int
+	typ      string
+	format   string
+	maxBytes optInt
 }
 
 // ctx is one command's world: where it prints and, built on first use, its
@@ -98,12 +102,14 @@ var leaves = map[string]leafDef{
 		},
 	},
 	"space list": spaceListLeaf,
+	"page view":  pageViewLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
 var trailers = map[string]string{
 	"version":    "Environment: none\n",
 	"space list": spaceListTrailer,
+	"page view":  pageViewTrailer,
 }
 
 // groupChildren lists the subcommand names of a group, sorted.
@@ -148,11 +154,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return exitUsage
 	case errors.Is(err, errUsageShown):
 		return exitUsage
+	case errors.Is(err, errReported):
+		return exitFailure
 	default:
 		fmt.Fprintln(stderr, "error: "+err.Error())
 		return exitFailure
 	}
 }
+
+// errReported means the failures were already printed, one `error:` line each
+// (a batch command); only the exit code is left.
+var errReported = errors.New("failures reported")
 
 // errUsageShown means help was already printed to stderr for a usage error.
 var errUsageShown = errors.New("usage shown")
@@ -283,7 +295,7 @@ func leafHelp(name string, d leafDef) string {
 		if val != "" && !isBool(f) {
 			left += " " + val
 		}
-		fmt.Fprintf(&b, "  %-14s %s\n", left, usage)
+		fmt.Fprintf(&b, "  %-16s %s\n", left, usage)
 	})
 	b.WriteString(trailers[name])
 	return b.String()
@@ -292,4 +304,20 @@ func leafHelp(name string, d leafDef) string {
 func isBool(f *flag.Flag) bool {
 	b, ok := f.Value.(interface{ IsBoolFlag() bool })
 	return ok && b.IsBoolFlag()
+}
+
+// optInt is an int flag that remembers whether it was given.
+type optInt struct {
+	set bool
+	n   int
+}
+
+func (v *optInt) String() string { return "" }
+func (v *optInt) Set(s string) error {
+	n, err := strconv.Atoi(s)
+	if err != nil {
+		return errors.New("parse error")
+	}
+	v.n, v.set = n, true
+	return nil
 }

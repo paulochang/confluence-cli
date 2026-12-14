@@ -185,6 +185,10 @@ func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastRe
 // refuses the token and the gateway accepts it.
 func (c *Client) Base() string { return c.BaseURL }
 
+// Site is the configured site origin, whatever route requests take now. Use it
+// to build browser URLs and to recognise URLs on the configured host.
+func (c *Client) Site() string { return c.site }
+
 // Gateway reports whether requests go through the Atlassian gateway instead
 // of the site.
 func (c *Client) Gateway() bool {
