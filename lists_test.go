@@ -301,3 +301,10 @@ func TestAttachmentColumnsAndJSON(t *testing.T) {
 		t.Errorf("record %v", recs[0])
 	}
 }
+
+func TestCommentHardBreakReadsAsASpace(t *testing.T) {
+	got := tsvField(hardBreaksToSpaces("one\\\ntwo\n\nthree"))
+	if got != "one two\\n\\nthree" {
+		t.Errorf("got %q", got)
+	}
+}

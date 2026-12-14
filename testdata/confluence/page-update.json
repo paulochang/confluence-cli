@@ -1,0 +1,34 @@
+{
+  "authorId": "557058:00000000-0000-0000-0000-000000000000",
+  "parentType": "folder",
+  "parentId": "100030",
+  "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+  "createdAt": "2026-12-14T16:40:04.735Z",
+  "lastOwnerId": null,
+  "position": 195,
+  "version": {
+    "number": 2,
+    "message": "cfl probe",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T16:42:19.074Z",
+    "ncsStepVersion": "2"
+  },
+  "spaceId": "100010",
+  "body": {
+    "storage": {
+      "representation": "storage",
+      "value": "<h1>Probe heading</h1>\n<p>Para with &amp; entity, &lt;tag&gt; and <strong>bold</strong>  two  spaces.</p>\n<ac:structured-macro ac:name=\"code\" ac:schema-version=\"1\" ac:macro-id=\"00000000-0000-4000-8000-000000000301\"><ac:parameter ac:name=\"language\">go</ac:parameter><ac:plain-text-body><![CDATA[fmt.Println(\"a < b && c\")]]></ac:plain-text-body></ac:structured-macro>"
+    }
+  },
+  "status": "current",
+  "title": "Example Page 22",
+  "id": "100031",
+  "_links": {
+    "editui": "/spaces/EX/pages/edit-v2/100031",
+    "webui": "/spaces/EX/pages/100031/Example+Page+22",
+    "edituiv2": "/spaces/EX/pages/edit-v2/100031",
+    "tinyui": "/x/AAAA",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

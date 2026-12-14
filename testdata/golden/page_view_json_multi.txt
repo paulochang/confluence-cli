@@ -1,7 +1,7 @@
-$ cfl page view 100009 100005 --json --format storage --max-bytes 120
+$ cfl page view 100009 100005 --json --format raw --max-bytes 120
 # exit 0
 # stdout
-[{"body":"<p local-id=\"00000000-0000-4000-8000-000000000258\" />","id":"100009","space":"LV","title":"Example Page 4","type":"live","updated":"2026-11-30T17:58:34.662Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4","version":2},{"body":"<ac:structured-macro ac:name=\"info\" ac:schema-version=\"1\" ac:macro-id=\"00000000-0000-4000-8000-000000000061\"><ac:rich-te","id":"100005","space":"EX","title":"Example Page 2","type":"page","updated":"2019-03-20T14:19:43.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2","version":8}]
+[{"body":"<p local-id=\"00000000-0000-4000-8000-000000000258\" />","id":"100009","space":"LV","title":"Example Page 4","type":"live","updated":"2026-11-30T17:58:34.662Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100009/Example+Page+4","version":2},{"body":"<ac:structured-macro ac:name=\"info\" ac:schema-version=\"1\" ac:macro-id=\"00000000-0000-4000-8000-000000000061\"><ac:rich-te","id":"100005","space":"EX","title":"Example Page 2","truncated":true,"type":"page","updated":"2019-03-20T14:19:43.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2","version":8}]
 # stderr
-warning: page 100005: body cut at 120 bytes
+warning: page 100005: body cut at 120 bytes; do not use it for page update
 more: --max-bytes 0

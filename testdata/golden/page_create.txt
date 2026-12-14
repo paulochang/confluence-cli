@@ -1,0 +1,6 @@
+$ cfl page create --title Created Page --space EX --file testdata/page-body.md --format markdown
+# exit 0
+# stdout
+would create page "Created Page" in EX (62 bytes)
+# stderr
+dry run: add --apply to write

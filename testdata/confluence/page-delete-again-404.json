@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "title": "No content found with id : 100032 and status [current, archived]",
+      "detail": null
+    }
+  ]
+}

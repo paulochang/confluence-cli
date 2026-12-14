@@ -1,0 +1,6 @@
+$ cfl page update 100003 --title Renamed Page
+# exit 0
+# stdout
+would update page 100003 "Example Page 1" (v20 -> v21: title "Example Page 1" -> "Renamed Page")
+# stderr
+dry run: add --apply to write

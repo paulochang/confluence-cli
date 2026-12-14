@@ -1,0 +1,27 @@
+{
+  "id": "100030",
+  "type": "folder",
+  "parentId": "100011",
+  "title": "Example Folder",
+  "parentType": "page",
+  "position": 919362089,
+  "authorId": "557058:00000000-0000-0000-0000-000000000000",
+  "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+  "createdAt": 1797266391730,
+  "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T16:39:59.225Z"
+  },
+  "status": "current",
+  "spaceId": "100010",
+  "_links": {
+    "editui": "/spaces/EX/folder/100030",
+    "webui": "/spaces/EX/folder/100030",
+    "edituiv2": "/spaces/EX/folder/100030",
+    "tinyui": "/x/AAAA",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

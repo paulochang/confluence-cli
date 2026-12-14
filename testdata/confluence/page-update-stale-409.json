@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "status": 409,
+      "code": "CONFLICT",
+      "title": "Version must be incremented when updating a page. Current Version: [2]. Provided version: [2]",
+      "detail": null
+    }
+  ]
+}

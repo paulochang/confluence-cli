@@ -283,3 +283,65 @@ Leak check (all new fixtures and this section): the real site host, the real med
 - `users-bulk` email for an active account (probably empty unless the profile is public); only a closed account was looked up.
 - Expiry of the media token and the behaviour of an expired link (status, body) untested.
 - `content-disposition` filename encoding (non-ASCII, spaces, RFC 5987) not checked beyond one name with spaces.
+
+## Commit 7a probe (page writes)
+
+First live WRITE probe, limited to the personal space playground: new pages created under one folder, plus one existing empty page. Auth as before (classic token via `op run`, never printed). 20 requests: 8 GET, 3 POST, 6 PUT (2 of them title-only), 3 DELETE (2 trashes, 1 repeat); every write went to a page created in this probe, or to the one page the user named. Sanitised placeholders: folder `100030`, space `100010`, NewPage `100031`, created page `100032`, live doc `100033`.
+
+Pages created and trashed: the plain page (`100032`, title `cfl probe 7a <timestamp>`) and the live doc (`100033`, same title + ` live`). Both trashed (not purged). The named page was updated and left with title `NewPage`, version 4 and a small body.
+
+| Question | Request | Answer |
+|---|---|---|
+| spaceId of a personal space | GET /wiki/api/v2/spaces?keys=~<user> | 200, `type: personal`, `key: ~<user>` (the tilde is accepted unescaped), `homepageId`, `id`. Fixture space-personal.json. |
+| What is a folder? | GET /wiki/api/v2/folders/{id} | 200, `type: "folder"`, `parentId` (the space homepage), `parentType: "page"`, `spaceId`, `version`, `createdAt` as epoch millis (number, unlike pages, which use an ISO string), `_links.webui /spaces/<key>/folder/<id>`. |
+| Does a folder id 404 on the pages endpoint? | GET /wiki/api/v2/pages/{folderId} | 404 `{"errors":[{"status":404,"code":"NOT_FOUND","title":"Cannot find a page with id [<id>]","detail":null}]}`. So the PAGE resolver, given a folder URL, gets a 404 from `/pages` and must try `/folders` to say "this is a folder". |
+| Does a folder work as parentId on create? | POST /wiki/api/v2/pages `{spaceId,status,title,parentId:<folder>,body}` | Yes, 200 (not 201). Response `parentType: "folder"`, `parentId` the folder, `version.number: 1`, `version.message: ""`, `status: current`, `body.storage` echoed, `position`, `_links` (webui, editui `/pages/edit-v2/<id>`, tinyui). The response carries NO `subtype` field for a plain page. |
+| Same title again in the same space | POST the same body | 400 `{"errors":[{"status":400,"code":"BAD_REQUEST","title":"A page with this title already exists: A page already exists with the same TITLE in this space","detail":null}]}`. It does NOT name the existing id; cfl must look it up (`GET /pages?space-id&title`) to say "exists" with the id. Not 409. |
+| Create a live doc under the folder | POST with `subtype: "live"` | Accepted, 200. Response has `subtype: "live"`, `parentType: folder`, `version.number: 1`. The `_links.webui` and `editui` both are the plain `/pages/<id>/<slug>` form (no `edit-v2`). |
+| GET the live doc with body | GET /pages/{id}?body-format=storage | 200, `subtype: "live"`, `version.number: 1`, `body.storage.value` as sent (`<p>hello</p>`, no `local-id` added). |
+| Version N of the named page | GET /pages/{id}?body-format=storage | 200, `version.number: 1`, `parentType: folder`, body `<p local-id="..." />` (a 12 hex char `local-id` on the empty paragraph). |
+| Full-body PUT, N+1 | PUT /pages/{id} `{id,status:"current",title,version:{number:2,message:"cfl probe"},body:{representation:"storage",value}}` | 200. Response has the whole page with `body.storage` (no need for a second GET), `version.number: 2`, `version.message: "cfl probe"`. |
+| What does the server rewrite in storage? | GET after the PUT, compared with what was sent | Sent: `<h1>..</h1>\n<p>.. &amp; .. &lt;tag&gt; .. <strong>bold</strong>  two  spaces.</p>\n<ac:structured-macro ac:name="code"><ac:parameter ac:name="language">go</ac:parameter><ac:plain-text-body><![CDATA[...]]></ac:plain-text-body></ac:structured-macro>`. Returned, byte for byte equal except one change: the macro element gained ` ac:schema-version="1" ac:macro-id="<uuid>"` (after `ac:name`). Unchanged: newlines, runs of spaces, `&amp;`/`&lt;` entities, CDATA, attribute order of the existing attributes, the parameter. No `ac:local-id`/`local-id` was added to the h1, the p or the macro (the only `local-id` seen is the pre-existing one on the empty paragraph of the new page). The PUT response and the later GET are identical. |
+| Stale or duplicate version | PUT the same body again with version 2 (already current) | 409 `{"errors":[{"status":409,"code":"CONFLICT","title":"Version must be incremented when updating a page. Current Version: [2]. Provided version: [2]","detail":null}]}`. The current version is in the message text only. |
+| Identical body, version N+2 | PUT the server's own stored body with version 3 | 200, but a no-op: the response says `version.number: 2` (unchanged, same `createdAt`), so no new version. It was a body byte-identical to the stored one (including `macro-id`); a body without `macro-id` would differ. `ncsStepVersion` changed 2 to 6 only. |
+| Title only | PUT /pages/{id}/title `{status:"current",title:"NewPage probe"}` | 200, version bumped (2 to 3) with `version.message: null`; response has `body: null` and `parentType/parentId/ownerId: null`. |
+| Title back | PUT the same with `"NewPage"` | 200, version 4. Each title change is a version, even back to the old title. |
+| Live doc, full-body PUT with N+1 | PUT /pages/{liveId} with `version:{number:2,...}` and a body | 200, accepted like a page. `subtype: "live"` kept, `version.number: 2`, message kept, `macro-id` added, body otherwise unchanged. No difference from a page in status or fields. The response `ncsStepVersion` is `"1"` (it was `"2"` for the page). |
+| Trash a page | DELETE /pages/{id} (no purge) | 204, empty body. Same for the live doc: 204. |
+| GET a trashed page | GET /pages/{id} | 200 (not 404), `status: "trashed"`, `body: {}`, `position: null`, `parentId/parentType: null`; title kept. So a plain GET finds it and `status` tells. |
+| Delete an already-trashed page | DELETE /pages/{id} again | 404 `{"errors":[{"status":404,"code":"NOT_FOUND","title":"No content found with id : <id> and status [current, archived]","detail":null}]}`. cfl can treat this 404 plus a GET showing `status: trashed` as "nothing to do". |
+
+### What this means for cfl
+
+- Normalise for "nothing to do" by stripping `ac:macro-id`, `ac:schema-version` and `local-id`/`ac:local-id` attributes. Whitespace, entities and CDATA are preserved by the server, so a plain comparison after the strip is enough. The server also does its own no-op for an identical body, but only when it is byte-identical to the stored one.
+- Expect the stored body to differ from what was sent (`ac:macro-id`, `ac:schema-version`), so a round-trip diff is not empty; compare normalised forms.
+- A stale or duplicate version is `409 CONFLICT` with the current version in the title text. A duplicate title is `400 BAD_REQUEST`, without the existing id.
+- A folder is a valid parent. A folder id must be resolved through `/folders`, since `/pages/{id}` is 404.
+- A live doc takes a full-body PUT at N+1 without special handling in the API; the plan's refusal is a cfl choice (concurrent edit risk), not an API limit.
+
+### Fixtures saved
+
+All under testdata/confluence/. Ids `100030` (folder), `100031` (named page), `100032` (created page), `100033` (live doc), space `100010`/`EX`, homepage `100011`, account `557058:00000000-0000-0000-0000-000000000000`, host `example.atlassian.net`, titles `Example Page 20` (created), `21` (live), `22` (named page), `Example Folder`, macro id and tiny links dummies, dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| space-personal.json | `/spaces?keys=<personal key>` | id, owner, key, name |
+| folder.json | `GET /folders/{id}` | ids, title, host |
+| error-404-folder-as-page.json | `GET /pages/{folderId}` | id in the title |
+| page-create.json | POST /pages under a folder | ids, title, host, tiny link |
+| page-create-duplicate-400.json | POST with an existing title | none needed (no id or name in body) |
+| page-live-create.json | POST with `subtype: live` | same as page-create |
+| page-live-get.json | GET live with `body-format=storage` | same |
+| page-update.json | PUT full body, version 2 | same, `macro-id` a dummy UUID |
+| page-update-stale-409.json | PUT with a stale version | none needed |
+| page-title.json | PUT /pages/{id}/title | same as page-update |
+| page-trashed.json | GET of a trashed page | same |
+| page-delete-again-404.json | DELETE of a trashed page | id |
+
+Leak check (new fixtures): the real site host, the real account id, the real page/folder/space ids, the real titles and the personal space key: no matches. The personal space name was replaced by a placeholder.
+
+### Open items
+
+- Create returns 200, not 201 (checked on both page and live doc).
+- A live doc's rich real-time content, and a concurrent-edit conflict, were not tried.
+- `status: draft`, a `minorEdit` flag and `version.message` length limits not probed.

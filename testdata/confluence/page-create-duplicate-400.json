@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "status": 400,
+      "code": "BAD_REQUEST",
+      "title": "A page with this title already exists: A page already exists with the same TITLE in this space",
+      "detail": null
+    }
+  ]
+}

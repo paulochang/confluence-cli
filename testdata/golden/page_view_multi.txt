@@ -1,4 +1,4 @@
-$ cfl page view 100009 100005 --format storage --max-bytes 150
+$ cfl page view 100009 100005 --format raw --max-bytes 150
 # exit 0
 # stdout
 id: 100009
@@ -21,5 +21,5 @@ url: https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2
 
 <ac:structured-macro ac:name="info" ac:schema-version="1" ac:macro-id="00000000-0000-4000-8000-000000000061"><ac:rich-text-body><p>Lo sumd rs Tcon't i
 # stderr
-warning: page 100005: body cut at 150 bytes
+warning: page 100005: body cut at 150 bytes; do not use it for page update
 more: --max-bytes 0

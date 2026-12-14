@@ -12,17 +12,18 @@ import (
 
 func TestPageViewGoldens(t *testing.T) {
 	// the contract golden (page_view) is the live doc in markdown
-	ctGolden(t, "page_view_live_storage", "page", "view", "100009", "--format", "storage")
+	ctGolden(t, "page_view_live_storage", "page", "view", "100009", "--format", "raw")
 	ctGolden(t, "page_view_live_json", "page", "view", "100009", "--json")
-	ctGolden(t, "page_view_storage_cut", "page", "view", "100003", "--format", "storage", "--max-bytes", "300")
-	ctGolden(t, "page_view_multi", "page", "view", "100009", "100005", "--format", "storage", "--max-bytes", "150")
-	ctGolden(t, "page_view_partial_failure", "page", "view", "100009", "100999", "EX:No Such Page", "100009", "--format", "storage")
-	ctGolden(t, "page_view_json_multi", "page", "view", "100009", "100005", "--json", "--format", "storage", "--max-bytes", "120")
+	ctGolden(t, "page_view_storage_cut", "page", "view", "100003", "--format", "raw", "--max-bytes", "300")
+	ctGolden(t, "page_view_multi", "page", "view", "100009", "100005", "--format", "raw", "--max-bytes", "150")
+	ctGolden(t, "page_view_partial_failure", "page", "view", "100009", "100999", "EX:No Such Page", "100009", "--format", "raw")
+	ctGolden(t, "page_view_json_multi", "page", "view", "100009", "100005", "--json", "--format", "raw", "--max-bytes", "120")
 	ctGolden(t, "page_view_markdown", "page", "view", "100003")
+	ctGolden(t, "page_view_body_only", "page", "view", "100009", "--format", "raw", "--body-only")
 }
 
 func TestPageViewHeaderAndRequests(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100003", "--format", "storage", "--max-bytes", "0")
+	r := ctRunCLI(t, "page", "view", "100003", "--format", "raw", "--max-bytes", "0")
 	if r.Code != 0 || r.Stderr != "" || r.Writes != 0 {
 		t.Fatalf("exit %d stderr %q", r.Code, r.Stderr)
 	}
@@ -45,10 +46,10 @@ func TestPageViewHeaderAndRequests(t *testing.T) {
 }
 
 func TestPageViewTypeIsLiveOnlyForLiveDocs(t *testing.T) {
-	if r := ctRunCLI(t, "page", "view", "100009", "--format", "storage"); !strings.Contains(r.Stdout, "\ntype: live\n") || !strings.Contains(r.Stdout, "\nspace: LV\n") {
+	if r := ctRunCLI(t, "page", "view", "100009", "--format", "raw"); !strings.Contains(r.Stdout, "\ntype: live\n") || !strings.Contains(r.Stdout, "\nspace: LV\n") {
 		t.Errorf("live doc: %q", r.Stdout)
 	}
-	if r := ctRunCLI(t, "page", "view", "100005", "--format", "storage", "--max-bytes", "1"); !strings.Contains(r.Stdout, "\ntype: page\n") {
+	if r := ctRunCLI(t, "page", "view", "100005", "--format", "raw", "--max-bytes", "1"); !strings.Contains(r.Stdout, "\ntype: page\n") {
 		t.Errorf("normal page: %q", r.Stdout)
 	}
 }
@@ -83,7 +84,7 @@ func TestPageViewMarkdownUsesTheConverterAndReportsItsWarnings(t *testing.T) {
 }
 
 func TestPageViewJSON(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100003", "100009", "--json", "--format", "storage", "--max-bytes", "80")
+	r := ctRunCLI(t, "page", "view", "100003", "100009", "--json", "--format", "raw", "--max-bytes", "80")
 	var recs []map[string]any
 	if err := json.Unmarshal([]byte(r.Stdout), &recs); err != nil || len(recs) != 2 || strings.Count(r.Stdout, "\n") != 1 || strings.Contains(r.Stdout, "---") {
 		t.Fatalf("stdout %q: %v", r.Stdout, err)
@@ -99,7 +100,7 @@ func TestPageViewJSON(t *testing.T) {
 }
 
 func TestPageViewCutsAtALineAndSaysMore(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100003", "100005", "--format", "storage", "--max-bytes", "400")
+	r := ctRunCLI(t, "page", "view", "100003", "100005", "--format", "raw", "--max-bytes", "400")
 	if strings.Count(r.Stderr, "more: --max-bytes 0\n") != 1 {
 		t.Errorf("more: line must appear once: %q", r.Stderr)
 	}
@@ -109,7 +110,7 @@ func TestPageViewCutsAtALineAndSaysMore(t *testing.T) {
 			t.Errorf("%s: stderr %q", id, r.Stderr)
 		}
 	}
-	r = ctRunCLI(t, "page", "view", "100009", "--format", "storage", "--max-bytes", "0")
+	r = ctRunCLI(t, "page", "view", "100009", "--format", "raw", "--max-bytes", "0")
 	if strings.Contains(r.all(), "cut") || strings.Contains(r.all(), "more:") {
 		t.Errorf("0 means no cut: %q", r.all())
 	}
@@ -120,13 +121,13 @@ func TestPageViewStorageIsNotCutByDefault(t *testing.T) {
 	if len(want) <= defaultMaxBytes {
 		t.Fatalf("test body is %d bytes: it must exceed the markdown default %d", len(want), defaultMaxBytes)
 	}
-	r := ctRunFull(t, ctOpts{bigPage: true}, ctGoodToken, "page", "view", "100003", "--format", "storage")
+	r := ctRunFull(t, ctOpts{bigPage: true}, ctGoodToken, "page", "view", "100003", "--format", "raw")
 	_, body, _ := strings.Cut(r.Stdout, "\n\n")
 	if r.Code != 0 || strings.TrimSuffix(body, "\n") != strings.TrimSuffix(want, "\n") || r.Stderr != "" {
 		t.Errorf("exit %d, body %d of %d bytes, stderr %q", r.Code, len(body), len(want), r.Stderr)
 	}
 	// an explicit --max-bytes still cuts storage, and says so
-	r = ctRunFull(t, ctOpts{bigPage: true}, ctGoodToken, "page", "view", "100003", "--format", "storage", "--max-bytes", "1000")
+	r = ctRunFull(t, ctOpts{bigPage: true}, ctGoodToken, "page", "view", "100003", "--format", "raw", "--max-bytes", "1000")
 	if !strings.Contains(r.Stderr, "warning: page 100003: body cut at ") || !strings.HasSuffix(r.Stderr, "more: --max-bytes 0\n") {
 		t.Errorf("explicit cut: stderr %q", r.Stderr)
 	}
@@ -135,24 +136,24 @@ func TestPageViewStorageIsNotCutByDefault(t *testing.T) {
 	if strings.Contains(r.Stderr, "body cut") && len(r.Stdout) > defaultMaxBytes+600 {
 		t.Errorf("markdown cap not applied: %d bytes", len(r.Stdout))
 	}
-	if h := ctRunCLI(t, "page", "view", "-h").Stdout; !strings.Contains(h, "markdown default 32768, storage default 0 = no cut") {
+	if h := ctRunCLI(t, "page", "view", "-h").Stdout; !strings.Contains(h, "markdown default 32768, raw default 0 = no cut") {
 		t.Errorf("help: %q", h)
 	}
 }
 
 func TestPageViewJSONShapeFollowsJira(t *testing.T) {
 	// one PAGE: an object; several: one compact array (also when one failed or one is left)
-	one := ctRunCLI(t, "page", "view", "100009", "--json", "--format", "storage")
+	one := ctRunCLI(t, "page", "view", "100009", "--json", "--format", "raw")
 	var obj map[string]any
 	if json.Unmarshal([]byte(one.Stdout), &obj) != nil || obj["id"] != "100009" || strings.Count(one.Stdout, "\n") != 1 {
 		t.Errorf("one: %q", one.Stdout)
 	}
-	many := ctRunCLI(t, "page", "view", "100009", "100005", "--json", "--format", "storage", "--max-bytes", "50")
+	many := ctRunCLI(t, "page", "view", "100009", "100005", "--json", "--format", "raw", "--max-bytes", "50")
 	var arr []map[string]any
 	if json.Unmarshal([]byte(many.Stdout), &arr) != nil || len(arr) != 2 || arr[1]["id"] != "100005" || strings.Count(many.Stdout, "\n") != 1 {
 		t.Errorf("many: %q", many.Stdout)
 	}
-	part := ctRunCLI(t, "page", "view", "100999", "100009", "--json", "--format", "storage")
+	part := ctRunCLI(t, "page", "view", "100999", "100009", "--json", "--format", "raw")
 	arr = nil
 	if part.Code != 1 || json.Unmarshal([]byte(part.Stdout), &arr) != nil || len(arr) != 1 || arr[0]["id"] != "100009" {
 		t.Errorf("partial: exit %d %q", part.Code, part.Stdout)
@@ -191,7 +192,7 @@ func TestCutBody(t *testing.T) {
 }
 
 func TestPageViewBatchFailureContinuesAndExits1(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100999", "100009", "EX:Nope", "--format", "storage")
+	r := ctRunCLI(t, "page", "view", "100999", "100009", "EX:Nope", "--format", "raw")
 	wantErr := "error: page 100999 not found or not visible to this account\n" +
 		"error: EX:Nope: no page titled \"Nope\" in space EX; try: cfl page find --space EX --title Nope\n"
 	if r.Code != 1 || r.Stderr != wantErr {
@@ -203,7 +204,7 @@ func TestPageViewBatchFailureContinuesAndExits1(t *testing.T) {
 }
 
 func TestPageViewSeparatorIsOneLineBetweenRecords(t *testing.T) {
-	r := ctRunCLI(t, "page", "view", "100009", "100009", "100009", "--format", "storage")
+	r := ctRunCLI(t, "page", "view", "100009", "100009", "100009", "--format", "raw")
 	if strings.Count(r.Stdout, "\n---\n") != 2 || strings.Count(r.Stdout, "id: 100009\n") != 3 {
 		t.Errorf("stdout %q", r.Stdout)
 	}
@@ -235,7 +236,7 @@ func TestPageViewUsageErrorsDoNoWork(t *testing.T) {
 
 func TestPageViewAcceptsURLAndKeyTitle(t *testing.T) {
 	for _, in := range []string{"{SITE}/wiki/spaces/EX/pages/100003/Example+Page+1", "EX:Example Page 1", "{SITE}/wiki/display/EX/Example+Page+1"} {
-		r := ctRunFull(t, ctOpts{}, ctGoodToken, "page", "view", in, "--format", "storage", "--max-bytes", "1")
+		r := ctRunFull(t, ctOpts{}, ctGoodToken, "page", "view", in, "--format", "raw", "--max-bytes", "1")
 		if r.Code != 0 || !strings.HasPrefix(r.Stdout, "id: 100003\n") {
 			t.Errorf("%q: exit %d stdout %q stderr %q", in, r.Code, r.Stdout, r.Stderr)
 		}
@@ -243,7 +244,7 @@ func TestPageViewAcceptsURLAndKeyTitle(t *testing.T) {
 }
 
 func TestPageViewSharesTheSpaceLookup(t *testing.T) {
-	ctRunCLI(t, "page", "view", "100003", "100005", "100007", "--format", "storage", "--max-bytes", "1")
+	ctRunCLI(t, "page", "view", "100003", "100005", "100007", "--format", "raw", "--max-bytes", "1")
 	n := 0
 	for _, r := range ctLastRequests {
 		if strings.Contains(r, "/spaces/") {

@@ -1,4 +1,4 @@
-$ cfl page view 100009 --format storage
+$ cfl page view 100009 --format raw
 # exit 0
 # stdout
 id: 100009

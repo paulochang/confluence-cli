@@ -42,6 +42,31 @@ type conv struct {
 	noteSet    map[string]bool
 	tableDepth int
 	heading    int
+	inCell     int
+}
+
+// brMark tags a <br /> in running text. A paragraph turns it into a trailing
+// backslash (a CommonMark hard break); headings, link text and table cells
+// drop it and keep only the newline.
+const brMark = "\x01"
+
+// hardBreaks renders the br marks of one paragraph.
+func (c *conv) hardBreaks(s string) string {
+	if c.inCell > 0 {
+		return strings.ReplaceAll(s, brMark, "")
+	}
+	for {
+		t := strings.TrimLeft(s, " \n")
+		t = strings.TrimPrefix(t, brMark)
+		t = strings.TrimRight(t, " \n")
+		t = strings.TrimSuffix(t, brMark)
+		if t == s {
+			break
+		}
+		s = t
+	}
+	s = strings.ReplaceAll(s, " "+brMark, brMark)
+	return strings.ReplaceAll(s, brMark, `\`)
 }
 
 func (c *conv) note(s string) {
@@ -101,7 +126,7 @@ func (c *conv) blocks(nodes []*node) []string {
 		if len(run) == 0 {
 			return
 		}
-		s := escapeLines(tidy(c.inline(run)))
+		s := c.hardBreaks(escapeLines(tidy(c.inline(run))))
 		run = nil
 		if s != "" {
 			out = append(out, s)
@@ -135,7 +160,7 @@ func (c *conv) block(n *node) []string {
 		c.heading++
 		s := tidy(c.inline(n.kids))
 		c.heading--
-		s = escapeLines(strings.Join(strings.Fields(s), " "))
+		s = escapeLines(strings.Join(strings.Fields(strings.ReplaceAll(s, brMark, "")), " "))
 		if s == "" {
 			return nil
 		}
@@ -151,7 +176,7 @@ func (c *conv) block(n *node) []string {
 				return c.blocks(n.kids)
 			}
 		}
-		if s := escapeLines(tidy(c.inline(n.kids))); s != "" {
+		if s := c.hardBreaks(escapeLines(tidy(c.inline(n.kids)))); s != "" {
 			return []string{s}
 		}
 		return nil
@@ -198,7 +223,7 @@ func (c *conv) inl(n *node) string {
 	}
 	switch n.name {
 	case "br":
-		return "\n"
+		return brMark + "\n"
 	case "strong", "b":
 		if c.heading > 0 {
 			return c.inline(n.kids)
@@ -218,7 +243,7 @@ func (c *conv) inl(n *node) string {
 		}
 		return "`" + t + "`"
 	case "a":
-		text := strings.Join(strings.Fields(c.inline(n.kids)), " ")
+		text := strings.Join(strings.Fields(strings.ReplaceAll(c.inline(n.kids), brMark, "")), " ")
 		href := n.attr("href")
 		switch {
 		case href == "":
@@ -373,14 +398,18 @@ func (c *conv) macroBlock(n *node) []string {
 // ---- links and images ----
 
 func image(n *node) string {
+	alt := n.attr("ac:alt")
 	if a := find(n, "ri:attachment"); a != nil {
 		if f := a.attr("ri:filename"); f != "" {
-			return "![" + f + "](" + f + ")"
+			if alt == "" {
+				alt = f
+			}
+			return "![" + alt + "](" + escDest(f) + ")"
 		}
 	}
 	if u := find(n, "ri:url"); u != nil {
 		if v := u.attr("ri:value"); v != "" {
-			return "![](" + escDest(v) + ")"
+			return "![" + alt + "](" + escDest(v) + ")"
 		}
 	}
 	return ""
@@ -389,7 +418,7 @@ func image(n *node) string {
 func (c *conv) link(n *node) string {
 	body := ""
 	if b := child(n, "ac:link-body"); b != nil {
-		body = strings.Join(strings.Fields(c.inline(b.kids)), " ")
+		body = strings.Join(strings.Fields(strings.ReplaceAll(c.inline(b.kids), brMark, "")), " ")
 	} else if b := child(n, "ac:plain-text-link-body"); b != nil {
 		body = strings.Join(strings.Fields(rawText(b)), " ")
 	}
@@ -560,6 +589,8 @@ func spanAttr(n *node, name string, max int) int {
 }
 
 func (c *conv) cell(n *node) string {
+	c.inCell++
+	defer func() { c.inCell-- }()
 	bl := c.blocks(n.kids)
 	if c.tableDepth > 1 { // inside a nested table: plain text, escaped by the outer cell
 		return strings.Join(strings.Fields(strings.Join(bl, " ")), " ")
@@ -722,7 +753,7 @@ func squash(s string) string {
 // mark wraps inner in a markdown mark, keeping edge whitespace outside.
 func mark(m, inner string) string {
 	t := strings.Trim(inner, " \n")
-	if t == "" {
+	if strings.Trim(t, brMark) == "" {
 		return inner
 	}
 	lead := inner[:strings.Index(inner, t)]

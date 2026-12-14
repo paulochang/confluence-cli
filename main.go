@@ -34,9 +34,11 @@ usage: cfl COMMAND [flags]; cfl COMMAND -h shows a command's flags.
 Commands:
   page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
   page recent [--space KEY] [--mine] [--limit 25] [--json]
-  page view PAGE... [--format markdown|storage] [--max-bytes 32768] [--json]
+  page view PAGE... [--format markdown|raw] [--max-bytes 32768] [--body-only] [--json]
   page children PAGE [--depth 1] [--limit 25] [--json]
   page ancestors PAGE [--json]
+  page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|markdown] [--live] [--apply] [--json]
+  page update PAGE [--file F|-] [--format raw|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
   comment list PAGE [--inline] [--limit 25] [--json]
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
@@ -71,6 +73,7 @@ type leafDef struct {
 // options holds the parsed flags of a leaf.
 type options struct {
 	json     bool
+	bodyOnly bool
 	limit    int
 	typ      string
 	format   string
@@ -86,6 +89,13 @@ type options struct {
 	name     string
 	dir      string
 	dryRun   bool
+	apply    bool
+	file     string
+	parent   string
+	live     bool
+	message  string
+	expVer   optInt
+	ttl      optString
 	method   string
 	body     optString
 	force    bool
@@ -138,6 +148,8 @@ var leaves = map[string]leafDef{
 
 	"page children":       pageChildrenLeaf,
 	"page ancestors":      pageAncestorsLeaf,
+	"page create":         pageCreateLeaf,
+	"page update":         pageUpdateLeaf,
 	"comment list":        commentListLeaf,
 	"attachment list":     attachmentListLeaf,
 	"attachment download": attachmentDownloadLeaf,
@@ -160,6 +172,8 @@ var trailers = map[string]string{
 
 	"page children":       pageChildrenTrailer,
 	"page ancestors":      pageAncestorsTrailer,
+	"page create":         pageCreateTrailer,
+	"page update":         pageUpdateTrailer,
 	"comment list":        commentListTrailer,
 	"attachment list":     attachmentListTrailer,
 	"attachment download": attachmentDownloadTrailer,
@@ -349,14 +363,25 @@ func leafHelp(name string, d leafDef) string {
 	var o options
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	d.flags(fs, &o)
+	var lefts, usages []string
 	fs.VisitAll(func(f *flag.Flag) {
+		if hiddenFlag(fs, f) {
+			return
+		}
 		val, usage := flag.UnquoteUsage(f)
 		left := "--" + f.Name
 		if val != "" && !isBool(f) {
 			left += " " + val
 		}
-		fmt.Fprintf(&b, "  %-16s %s\n", left, usage)
+		lefts, usages = append(lefts, left), append(usages, usage)
 	})
+	width := 15 // descriptions line up; wider than 15 only when a flag needs it
+	for _, l := range lefts {
+		width = max(width, len(l))
+	}
+	for i, l := range lefts {
+		fmt.Fprintf(&b, "  %s%s%s\n", l, strings.Repeat(" ", width+2-len(l)), usages[i])
+	}
 	b.WriteString(trailers[name])
 	return b.String()
 }

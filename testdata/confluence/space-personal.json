@@ -1,0 +1,24 @@
+{
+  "results": [
+    {
+      "spaceOwnerId": "557058:00000000-0000-0000-0000-000000000000",
+      "authorId": "557058:00000000-0000-0000-0000-000000000000",
+      "homepageId": "100011",
+      "createdAt": "2019-04-10T16:00:01Z",
+      "icon": null,
+      "name": "Example User 1 personal",
+      "key": "EX",
+      "id": "100010",
+      "type": "personal",
+      "description": null,
+      "status": "current",
+      "_links": {
+        "webui": "/spaces/EX"
+      },
+      "currentActiveAlias": "EX"
+    }
+  ],
+  "_links": {
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

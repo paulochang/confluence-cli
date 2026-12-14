@@ -18,6 +18,7 @@ type pageRef struct {
 	raw          string
 	id           string
 	space, title string
+	folder       bool // a folder URL (only parseParentRef makes one)
 }
 
 // refUsage is a PAGE argument that cannot be right whatever the server says.
@@ -251,4 +252,26 @@ func shellWord(s string) string {
 func isNotFound(err error) bool {
 	var e *client.Error
 	return errors.As(err, &e) && e.Status == 404
+}
+
+// parseParentRef is parsePageRef for --parent: a folder URL
+// (https://SITE/wiki/spaces/KEY/folder/ID) is also accepted. Foreign hosts and
+// the other refusals are those of parsePageRef; nothing is requested.
+func parseParentRef(raw string, site func() (string, error)) (pageRef, error) {
+	ref := strings.TrimSpace(raw)
+	r, err := parsePageRef(raw, site)
+	var ru refUsage
+	if err == nil || !errors.As(err, &ru) || !(hasPrefixFold(ref, "http://") || hasPrefixFold(ref, "https://")) {
+		return r, err
+	}
+	u, uerr := url.Parse(ref)
+	origin, oerr := site()
+	if uerr != nil || oerr != nil || !config.SameServer(origin, ref) {
+		return r, err
+	}
+	segs := strings.Split(strings.Trim(u.Path, "/"), "/")
+	if len(segs) >= 5 && segs[0] == "wiki" && segs[1] == "spaces" && segs[3] == "folder" && idRe.MatchString(segs[4]) {
+		return pageRef{raw: raw, id: segs[4], folder: true}, nil
+	}
+	return r, err
 }

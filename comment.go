@@ -96,7 +96,7 @@ func runCommentList(c *ctx, o *options, args []string) error {
 		if err != nil {
 			return fmt.Errorf("comment %s: converting the body: %w", d.ID, err)
 		}
-		r.Body = strings.TrimRight(conv.Markdown, "\n")
+		r.Body = strings.TrimRight(hardBreaksToSpaces(conv.Markdown), "\n")
 		if n := len(conv.Unrendered); n > 0 {
 			fmt.Fprintf(c.err, "warning: comment %s: %d macros not rendered: %s\n", d.ID, n, strings.Join(conv.Unrendered, ", "))
 		}
@@ -156,4 +156,10 @@ func authorNames(c *ctx, docs []commentDoc) map[string]string {
 		}
 	}
 	return names
+}
+
+// hardBreaksToSpaces turns a markdown hard break (a backslash at the end of a
+// line) into a space, so a comment body reads on one line in the list.
+func hardBreaksToSpaces(md string) string {
+	return strings.ReplaceAll(md, "\\\n", " ")
 }

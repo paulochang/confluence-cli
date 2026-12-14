@@ -17,19 +17,22 @@ const defaultMaxBytes = 32768
 const pageViewTrailer = `PAGE is a page id, a page URL on the configured site, or KEY:Title.
 Several pages are separated by a line that is exactly ---. With --json, one
 page is an object and several are one array.
-JSON fields: id,title,type,space,version,updated,url,body
+JSON fields: id,title,type,space,version,updated,url,body,truncated
+Edit a page: page view PAGE --format raw --body-only > f.xml; edit; page update
+PAGE --file f.xml --expected-version N --apply.
 Environment: see cfl -h
 `
 
 var pageViewLeaf = leafDef{
 	short: "print pages as text",
-	help: `usage: cfl page view PAGE... [--format markdown|storage] [--max-bytes 32768] [--json]
+	help: `usage: cfl page view PAGE... [--format markdown|raw] [--max-bytes 32768] [--body-only] [--json]
 Print each page as header lines (id, title, type, space, version, updated, url),
 a blank line and the body.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
-		fs.StringVar(&o.format, "format", "markdown", "body as `FORMAT` markdown or storage")
-		fs.Var(&o.maxBytes, "max-bytes", "cut each body after `N` bytes (markdown default 32768, storage default 0 = no cut)")
+		fs.StringVar(&o.format, "format", "markdown", "body as `FORMAT` markdown or raw (storage XHTML)")
+		fs.Var(&o.maxBytes, "max-bytes", "cut each body after `N` bytes (markdown default 32768, raw default 0 = no cut)")
+		fs.BoolVar(&o.bodyOnly, "body-only", false, "print only the body of one PAGE, never cut")
 		fs.BoolVar(&o.json, "json", false, "print one compact JSON line per page")
 	},
 	minArgs: 1,
@@ -76,21 +79,33 @@ type pageOut struct {
 	Updated string `json:"updated"`
 	URL     string `json:"url"`
 	Body    string `json:"body"`
+	// Truncated is set only when --max-bytes cut the body.
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 func runPageView(c *ctx, o *options, args []string) error {
-	if o.format != "markdown" && o.format != "storage" {
-		return usageError{fmt.Sprintf("--format must be markdown or storage, got %q", o.format), "cfl page view -h"}
+	if err := checkFormat(o.format, "cfl page view -h"); err != nil {
+		return err
+	}
+	if o.bodyOnly {
+		switch {
+		case len(args) != 1:
+			return usageError{"--body-only needs exactly one PAGE", "cfl page view -h"}
+		case o.json:
+			return usageError{"--body-only and --json contradict each other", "cfl page view -h"}
+		case o.maxBytes.set:
+			return usageError{"--body-only never cuts: drop --max-bytes", "cfl page view -h"}
+		}
 	}
 	if o.maxBytes.set && o.maxBytes.n < 0 {
 		return usageError{"--max-bytes must be 0 or more", "cfl page view -h"}
 	}
-	// A cut storage body sent back by an update would lose the end of the page,
-	// so storage is not cut unless --max-bytes asks for it.
+	// A cut raw body sent back by an update would lose the end of the page,
+	// so raw is not cut unless --max-bytes asks for it.
 	limit := o.maxBytes.n
 	if !o.maxBytes.set {
 		limit = 0
-		if o.format == "markdown" {
+		if o.format == "markdown" && !o.bodyOnly {
 			limit = defaultMaxBytes
 		}
 	}
@@ -183,7 +198,11 @@ func viewOne(c *ctx, cl *client.Client, res *resolver, o *options, limit int, re
 	}
 	body, n, cut := cutBody(body, limit)
 	if cut {
-		fmt.Fprintf(c.err, "warning: page %s: body cut at %d bytes\n", id, n)
+		if o.format == "raw" {
+			fmt.Fprintf(c.err, "warning: page %s: body cut at %d bytes; do not use it for page update\n", id, n)
+		} else {
+			fmt.Fprintf(c.err, "warning: page %s: body cut at %d bytes\n", id, n)
+		}
 	}
 	space, err := res.spaceKey(p.SpaceID)
 	if err != nil {
@@ -191,9 +210,16 @@ func viewOne(c *ctx, cl *client.Client, res *resolver, o *options, limit int, re
 		space = p.SpaceID
 	}
 	out := pageOut{ID: p.ID, Title: oneLine(p.Title), Type: p.pageType(), Space: space, Version: p.Version.Number,
-		Updated: p.Version.CreatedAt, URL: client.PageURL(cl.Site(), p.Links.Webui), Body: body}
+		Updated: p.Version.CreatedAt, URL: client.PageURL(cl.Site(), p.Links.Webui), Body: body, Truncated: cut}
 	if o.json {
 		return &out, cut, nil // printed by the caller: an object or an array
+	}
+	if o.bodyOnly {
+		fmt.Fprint(c.out, body) // raw: byte for byte, no newline added
+		if o.format == "markdown" && body != "" && !strings.HasSuffix(body, "\n") {
+			fmt.Fprintln(c.out)
+		}
+		return &out, cut, nil
 	}
 	if *printed {
 		fmt.Fprintln(c.out, "---") // a record separator; markdown renders a rule as ***
@@ -231,4 +257,16 @@ func cutBody(body string, max int) (string, int, bool) {
 		}
 	}
 	return s, len(s), true
+}
+
+// checkFormat accepts markdown and raw. raw is the page's storage format
+// (XHTML), unchanged; "storage" was its old name and is refused on purpose.
+func checkFormat(format, hint string) error {
+	switch format {
+	case "markdown", "raw":
+		return nil
+	case "storage":
+		return usageError{"--format storage was renamed to raw", hint}
+	}
+	return usageError{fmt.Sprintf("--format must be markdown or raw, got %q", format), hint}
 }

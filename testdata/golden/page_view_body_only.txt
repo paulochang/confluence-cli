@@ -1,0 +1,4 @@
+$ cfl page view 100009 --format raw --body-only
+# exit 0
+# stdout
+<p local-id="00000000-0000-4000-8000-000000000258" /># stderr

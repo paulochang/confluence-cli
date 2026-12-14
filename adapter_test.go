@@ -156,6 +156,26 @@ func ctLeafList() []ctLeaf {
 			Golden:  true,
 		},
 		{
+			Path:      []string{"page", "create"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("page create") },
+			MaxArgs:   0,
+			WriteArgs: []string{"--title", "Created Page", "--space", "EX", "--file", "testdata/page-body.md", "--format", "markdown"},
+			Kind:      "write",
+			JSON:      true,
+			Golden:    true,
+		},
+		{
+			Path:      []string{"page", "update"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("page update") },
+			MinArgs:   1,
+			MaxArgs:   1,
+			Args:      []string{"100003"},
+			WriteArgs: []string{"--title", "Renamed Page"},
+			Kind:      "write",
+			JSON:      true,
+			Golden:    true,
+		},
+		{
 			Path:    []string{"comment", "list"},
 			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("comment list") },
 			MinArgs: 1,
@@ -280,7 +300,14 @@ func ctFlagSetOf(name string) *flag.FlagSet {
 	var o options
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
 	leaves[name].flags(fs, &o)
-	return fs
+	// the flags -h leaves out (-n, --dry-run next to --apply) are accepted but not listed
+	listed := flag.NewFlagSet(name, flag.ContinueOnError)
+	fs.VisitAll(func(f *flag.Flag) {
+		if !hiddenFlag(fs, f) {
+			listed.Var(f.Value, f.Name, f.Usage)
+		}
+	})
+	return listed
 }
 
 // ctSampleValue is a value to give a non-bool flag when the tests only need
@@ -330,6 +357,14 @@ type ctOpts struct {
 	// (id -> JSON object), served after the two real ones.
 	download http.HandlerFunc
 	attExtra map[string]string
+
+	// page writes: createFails400 answers POST /pages with the duplicate-title 400;
+	// race makes the first lookup of this title (in space 100002) find nothing and
+	// the later ones find page 100077; putStale answers PUT /pages/{id} with the 409.
+	createFails400 bool
+	race           string
+	putStale       bool
+	pageStatus     string // GET /pages/100003 answers this status instead of current
 }
 
 const ctGoodToken = "good-token-1234"
@@ -380,6 +415,7 @@ type ctFake struct {
 	reqs         []string // "GET /path?query" of every request, for tests that assert them
 	bodies       []string // "POST /path body" of every request that had a body
 	mu           sync.Mutex
+	raced        bool
 }
 
 func newCtFake(t *testing.T, opts ctOpts) *ctFake {
@@ -414,6 +450,24 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 				return
 			}
 			f.opts.download(w, r)
+		case r.Method == "POST" && r.URL.Path == "/wiki/api/v2/pages":
+			f.createPage(t, w, body)
+		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/") && strings.HasSuffix(r.URL.Path, "/title"):
+			w.Write(ctFixture(t, "page-title.json"))
+		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/"):
+			if f.opts.putStale {
+				w.WriteHeader(409)
+				w.Write(ctFixture(t, "page-update-stale-409.json"))
+				return
+			}
+			w.Write(ctFixture(t, "page-update.json"))
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/folders/"):
+			if strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/folders/") == "100030" {
+				w.Write(ctFixture(t, "folder.json"))
+				return
+			}
+			w.WriteHeader(404)
+			w.Write(ctFixture(t, "error-404-v2.json"))
 		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":
 			f.search(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":
@@ -505,11 +559,13 @@ func ctEnvVars(t *testing.T) []string {
 var ctPageFixtures = map[string]string{
 	"100003": "page-storage-1.json", "100005": "page-storage-2.json",
 	"100007": "page-storage-3.json", "100009": "page-live.json",
+	"100032": "page-trashed.json", "100033": "page-live-get.json", // trashed page; live doc at version 1
 }
 
 func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id string) {
-	if r.URL.Query().Get("body-format") != "storage" {
-		t.Errorf("page read without body-format=storage: %s", r.URL.RequestURI())
+	// a parent lookup (page create --parent) asks for no body; every other read asks for storage
+	if bf := r.URL.Query().Get("body-format"); bf != "storage" && bf != "" {
+		t.Errorf("page read with body-format=%s: %s", bf, r.URL.RequestURI())
 	}
 	if name, ok := ctPageFixtures[id]; ok {
 		raw := ctFixture(t, name)
@@ -517,6 +573,12 @@ func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id s
 			var p map[string]any
 			json.Unmarshal(raw, &p)
 			p["body"].(map[string]any)["storage"].(map[string]any)["value"] = ctBigStorage(t)
+			raw, _ = json.Marshal(p)
+		}
+		if f.opts.pageStatus != "" && id == "100003" {
+			var p map[string]any
+			json.Unmarshal(raw, &p)
+			p["status"] = f.opts.pageStatus
 			raw, _ = json.Marshal(p)
 		}
 		w.Write(raw)
@@ -561,6 +623,15 @@ func (f *ctFake) pagesByTitle(t *testing.T, w http.ResponseWriter, r *http.Reque
 	}
 	if q.Get("status") != "current" {
 		t.Errorf("title lookup without status=current: %s", r.URL.RequestURI())
+	}
+	if f.opts.race != "" && q.Get("space-id") == "100002" && q.Get("title") == f.opts.race {
+		if !f.raced {
+			f.raced = true
+			w.Write([]byte(`{"results":[],"_links":{}}`))
+			return
+		}
+		w.Write([]byte(`{"results":[{"id":"100077","title":"` + f.opts.race + `","status":"current","spaceId":"100002"}],"_links":{}}`))
+		return
 	}
 	switch {
 	case q.Get("space-id") == "100002" && q.Get("title") == "Example Page 1":
@@ -634,4 +705,21 @@ func (f *ctFake) search(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	}
 	b, _ := json.Marshal(env)
 	w.Write(b)
+}
+
+// createPage serves POST /pages: the real create answers (page or live doc), or
+// the real duplicate-title 400 under opts.createFails400.
+func (f *ctFake) createPage(t *testing.T, w http.ResponseWriter, body []byte) {
+	if f.opts.createFails400 {
+		w.WriteHeader(400)
+		w.Write(ctFixture(t, "page-create-duplicate-400.json"))
+		return
+	}
+	var in struct{ Subtype string }
+	json.Unmarshal(body, &in)
+	if in.Subtype == "live" {
+		w.Write(ctFixture(t, "page-live-create.json"))
+		return
+	}
+	w.Write(ctFixture(t, "page-create.json"))
 }

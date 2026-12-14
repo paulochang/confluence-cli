@@ -1,0 +1,29 @@
+{
+  "authorId": "557058:00000000-0000-0000-0000-000000000000",
+  "parentType": null,
+  "parentId": null,
+  "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+  "createdAt": "2026-12-14T16:42:06.061Z",
+  "lastOwnerId": null,
+  "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T16:42:06.061Z",
+    "ncsStepVersion": "1"
+  },
+  "position": null,
+  "spaceId": "100010",
+  "body": {},
+  "status": "trashed",
+  "title": "Example Page 20",
+  "id": "100032",
+  "_links": {
+    "editui": "/spaces/EX/pages/edit-v2/100032",
+    "webui": "/spaces/EX/pages/100032/Example+Page+20",
+    "edituiv2": "/spaces/EX/pages/edit-v2/100032",
+    "tinyui": "/x/AAAA",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

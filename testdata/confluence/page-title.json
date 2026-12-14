@@ -1,0 +1,29 @@
+{
+  "authorId": "557058:00000000-0000-0000-0000-000000000000",
+  "parentType": null,
+  "parentId": null,
+  "ownerId": null,
+  "createdAt": "2026-12-14T16:40:04.735Z",
+  "lastOwnerId": null,
+  "version": {
+    "number": 3,
+    "message": null,
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T16:42:29.199Z",
+    "ncsStepVersion": "6"
+  },
+  "position": 195,
+  "id": "100031",
+  "spaceId": "100010",
+  "status": "current",
+  "body": null,
+  "title": "Example Page 22 probe",
+  "_links": {
+    "editui": "/spaces/EX/pages/edit-v2/100031",
+    "webui": "/spaces/EX/pages/100031/Example+Page+22+probe",
+    "edituiv2": "/spaces/EX/pages/edit-v2/100031",
+    "tinyui": "/x/AAAA",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

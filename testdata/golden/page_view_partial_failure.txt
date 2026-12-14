@@ -1,4 +1,4 @@
-$ cfl page view 100009 100999 EX:No Such Page 100009 --format storage
+$ cfl page view 100009 100999 EX:No Such Page 100009 --format raw
 # exit 1
 # stdout
 id: 100009
