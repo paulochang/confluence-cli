@@ -1,0 +1,5 @@
+$ cfl version
+# exit 0
+# stdout
+cfl 0.1.0
+# stderr
