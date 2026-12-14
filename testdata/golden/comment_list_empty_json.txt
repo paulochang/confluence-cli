@@ -1,0 +1,6 @@
+$ cfl comment list 100003 --inline --json
+# exit 0
+# stdout
+[]
+# stderr
+no results

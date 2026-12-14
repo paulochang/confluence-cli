@@ -1,0 +1,7 @@
+$ cfl attachment list 100005
+# exit 0
+# stdout
+id	title	size	mediaType	updated
+att100019	example-1.png	57487	image/png	2018-07-12
+att100020	example-2.png	164064	image/png	2018-07-12
+# stderr

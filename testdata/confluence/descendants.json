@@ -1,0 +1,27 @@
+{
+ "results": [
+  {
+   "id": "100003",
+   "status": "current",
+   "title": "Example Page 1",
+   "parentId": "100001",
+   "depth": 1,
+   "childPosition": 2,
+   "type": "page",
+   "lastModified": "2025-02-28T08:33:28Z"
+  },
+  {
+   "id": "100016",
+   "status": "current",
+   "title": "Example Page 11",
+   "parentId": "100003",
+   "depth": 2,
+   "childPosition": 0,
+   "type": "page",
+   "lastModified": "2026-11-27T02:47:07Z"
+  }
+ ],
+ "_links": {
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

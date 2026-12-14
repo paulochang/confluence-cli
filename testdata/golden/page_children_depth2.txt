@@ -1,0 +1,7 @@
+$ cfl page children 100001 --depth 2
+# exit 0
+# stdout
+id	type	title	depth	parent
+100003	page	Example Page 1	1	100001
+100016	page	Example Page 11	2	100003
+# stderr

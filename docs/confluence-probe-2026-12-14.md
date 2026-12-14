@@ -202,3 +202,84 @@ Two read-only `GET /wiki/rest/api/search` probes, 2026-12-14.
 2. `cql=type = page AND (` (malformed): status 400, `content-type: application/json`. Body shape: `statusCode` (number, 400), `data` (object with `authorized` bool, `valid` bool, `errors` empty array, `successful` bool), `message` (string, a Java exception class name followed by a reason, here "Missing closing parenthesis near field"). It is not the v2 `errors[]` shape, so the client must read `message` and `statusCode`.
 
 Fixture: `testdata/confluence/search-error-400.json`. The body carried no host, id, name or title, so it is stored as returned. Leak check for the real host, the company and user names, and any email address: no matches.
+
+## Commit 4–5 probe (tree, comments, attachments, labels, download)
+
+Read-only, classic token via the 1Password Environment, 16 requests: 15 GET and one `POST /wiki/api/v2/users-bulk` (a read-only name lookup). All answered as expected (200; the attachment `/download` answered 302 by design). No retries, no redirect followed except the one approved media GET, and that one carried no Authorization header.
+
+Requests sent (v2 under `/wiki/api/v2`; the page named "tree page" has a parent and children, "page A" has a parent and one footer comment, "page B" has attachments):
+
+1. `GET /pages/{treePage}/direct-children?limit=2` (200), `GET /pages/{treePage}/descendants?depth=2&limit=2` (200)
+2. `GET /pages/{pageA}/ancestors` (200)
+3. `GET /pages/{pageA}/footer-comments?body-format=storage&limit=2` (200), `GET /pages/{pageA}/inline-comments?body-format=storage&limit=2` (200, empty)
+4. `POST /users-bulk` body `{"accountIds":[<comment author>,<made-up id>]}`, `Content-Type: application/json` (200)
+5. `GET /pages/{pageA}/attachments?limit=2` (200, empty), `GET /pages/{pageA}/labels` (200, empty)
+6. Download: `GET /attachments/{attId}` (200); v1 `GET /wiki/rest/api/content/{pageId}/child/attachment/{attId}/download` with Basic auth (302); one `GET` of its `Location`, no `-u`, no `-L` (200)
+
+Extra GETs, one per question that a listed request could not answer (page A has no attachments, labels or inline comments):
+
+- `GET /pages/{spaceHomepage}/direct-children?limit=2` (200): `next` link and mixed childPosition (tree page had only one child).
+- `GET /pages/{pageB}/attachments?limit=2` (200), `GET /pages/{pageB}/labels` (200, empty), `GET /pages/{pageB}/inline-comments?body-format=storage&limit=2` (200, empty), `GET /pages/{pageB}/footer-comments?body-format=storage&limit=2` (200, empty).
+
+### Questions and answers
+
+| Question | Answer |
+|---|---|
+| `direct-children` fields and envelope | `{results:[{id, status, title, childPosition (int), type}], _links:{base[, next]}}`. No `parentId`, no `depth`, no `spaceId`. `next` is `/wiki/api/v2/pages/{id}/direct-children?limit=2&cursor=...`, same style as the other v2 lists. |
+| `descendants` fields | Same plus `parentId` (string), `depth` (int, 1-based from the asked page) and `lastModified` (ISO instant, `Z`, no millis). Same envelope, flat list (no nesting), depth 1 entry first then its child. |
+| Types seen in children and descendants | Only `"page"` (5 entries). The `type` key is present on every entry. Folders, whiteboards and databases were not present on this site sample, so their `type` values are untested. `status` was `current` throughout. |
+| `childPosition` | Integer, position among siblings of the same parent (0-based; values 0, 2, 3 seen, so there are gaps: it is a sort key, not a dense index). |
+| `ancestors` | `{results:[{id, type}], _links:{base}}`. Only `id` and `type` (no title, status, spaceId). Order is root first: space homepage, then down to the direct parent, which comes last. No `next` for a 3-deep chain (no `limit` was sent); whether a `limit` or `next` exists for very deep trees is untested. So titles need a `pages` lookup or `body-format`-free `GET /pages/{id}` per ancestor. |
+| Footer comment fields | `id, status, title, pageId, version{number, message, minorEdit, authorId, createdAt, contributorIds[]}, resolutionStatus, body{storage{representation,value}}, _links{webui}`. The author is `version.authorId` (no top-level author field). There is no top-level `createdAt`: the creation instant is `version.createdAt` (millisecond ISO). `title` is `Re: <page title>`. `resolutionStatus` is present on a footer comment (`"open"`). `parentCommentId` was absent on this top-level comment (replies not seen). No `properties` key. |
+| Comment body shape | `body.storage.value` is storage XHTML: here `<p><ac:link><ri:user ri:userkey="..."/></ac:link> - text</p>`, a mention with `ri:userkey` (not `ri:account-id`) plus a no-break space. `_links.webui` is `/spaces/KEY/pages/ID/Slug?focusedCommentId=ID`, relative to `base` (`/wiki`). No `next` for one result. |
+| Inline comments | Both probed pages returned `results: []`: the fields `resolutionStatus`, `properties.inline-marker-ref`, `properties.inline-original-selection` are not confirmed. Page A's storage does contain an `ac:inline-comment-marker`, but its comment is resolved or deleted and is not listed by default. |
+| `users-bulk` | `POST` with `{"accountIds":[...]}` returned 200 and `{results:[...], _links:{base}}`. Result fields: `accountId, accountType ("atlassian"), accountStatus ("closed" here), displayName, publicName, email, profilePicture{path,isDefault}, personalSpaceId, isExternalCollaborator, timeZone (null)`. `email` is present but the empty string "" (the account is closed; for an active account it may be filled, unconfirmed). An unknown id (a well-formed made-up one) is silently omitted: 2 ids in, 1 result, no error and no `unknown` list, so the client must fall back to the account id for any id missing from `results`. |
+| Attachment list fields | `id` (`att` + digits, string), `status, title, fileSize (int), mediaType, mediaTypeDescription, pageId, fileId (UUID), comment (""), createdAt (no millis, `Z`), version{number,message,minorEdit,authorId,createdAt}, webuiLink, downloadLink, _links{download, webui}`. `webuiLink` equals `_links.webui` and `downloadLink` equals `_links.download`. Envelope `{results,_links{next,base}}`; `next` is `/wiki/api/v2/pages/{id}/attachments?limit=2&cursor=...`. |
+| Download link shape | `/rest/api/content/{pageId}/child/attachment/{attId}/download`: relative, starts with `/rest/api/` and has NO `/wiki` prefix (like v1 search links). The caller must build `origin + /wiki + link`. It is the same string the plan lists for v1 download, so the v1 path can be taken from `downloadLink` or built from `pageId` and `id`. |
+| `webuiLink` | `/pages/viewpageattachments.action?pageId=ID&preview=%2FID%2FATTNUM%2F<filename, + for spaces>`: relative to `base` (`/wiki`), the filename is in the query. |
+| `GET /attachments/{id}` | `200`, no envelope. Same fields as a list item (`pageId`, `fileSize`, `downloadLink`, `webuiLink`, ...) and `_links` also has `base`. `fileSize` matches the list. `pageId` is a string. |
+| `labels` | `{results:[], _links:{base}}` for both probed pages: none of the pages had labels, so `id, name, prefix` are not confirmed. |
+| Download step 1 (v1 `/download`, Basic) | `302`, `content-length: 0`, `Location: https://media.example.com/file/<uuid>/binary?token=...&client=...&name=...`. The query carries the keys `token, client, name`: a signed URL, never log it. No `cache-control`, `expires` or `age` on the 302 (the token's own expiry was not decoded). Other headers: `x-cache: Miss from cloudfront`, `set-cookie` present. |
+| Download step 2 (Location, no Authorization) | `200` on the media host with no auth header, `content-type: image/png`, `content-length: 57487`, body 57487 bytes, equal to `fileSize` from `GET /attachments/{id}`. `cache-control: private`, `content-disposition: attachment; filename="<original name>"`, `access-control-allow-origin: *`. No `Location` header: one redirect only. The file was PNG data. The temporary file was deleted. |
+| Does the media host need Authorization? | No. The signed `token` in the query is enough; the ADR exception ("follow one https GET redirect to the media host, send no Authorization there") works as planned. |
+
+### Facts that differ from docs/plan.md
+
+- `direct-children` has no `parentId` or `depth`; only `descendants` does. `ancestors` returns only `id` and `type`: titles need extra lookups.
+- Comment author: `version.authorId`, not `authorId`/`createdBy`. No top-level `createdAt`: the date is `version.createdAt`. A mention in a body is `ri:user ri:userkey="..."`, not `ri:account-id`; the converter's `@user:<accountId>` mapping must treat `userkey` as an opaque key (it is not an account id here, so users-bulk cannot resolve it directly).
+- `downloadLink` and `_links.download` have no `/wiki` prefix (`/rest/api/content/...`). The plan lists the v1 path with the `/wiki/rest/api` prefix: build `origin + /wiki + downloadLink`.
+- The plan says `attachment download ID...` with an id only; the v1 URL needs the page id, which `GET /attachments/{id}` returns as `pageId`. One extra GET per id (6a) is therefore needed before the download.
+- Attachment ids are `att`-prefixed strings (`att123`); the plan's "ID" must accept that form (digits alone would not).
+- `users-bulk` does not report unknown ids; the plan's "accountId fallback" is required, not just for failures. Closed accounts are returned with an empty `email` and `accountStatus: "closed"` (display names may still be real).
+- Default list limits: the attachments page size was not measured (plan says 50); `limit=2` was honoured.
+- The media host (`media.example.com` in the fixtures) is Atlassian's separate media API host, not the site host; the redirect target is https.
+
+### Fixtures saved
+
+All under testdata/confluence/. Ids continue the map (`100016+`, attachments `att100019`, `att100020`), titles `Example Page 9` on, filenames `example-N.png`, account ids `...0001`, names `Example User 1`, host `example.atlassian.net`, space `EX`, comment text same-length filler, cursors `Y3Vyc29yLTI%3D`, dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| children-direct.json | `/pages/{id}/direct-children?limit=2` (1 result, no next) | ids, titles, host |
+| children-direct-next.json | same on the space homepage (2 results plus `next`) | same, cursor replaced |
+| descendants.json | `/pages/{id}/descendants?depth=2&limit=2` | same |
+| ancestors.json | `/pages/{id}/ancestors` | ids |
+| comments-footer.json | `/pages/{id}/footer-comments?body-format=storage&limit=2` | body structure kept, text filler, `ri:userkey` zeroed, title `Re: Example Page N` |
+| comments-inline.json | `/pages/{id}/inline-comments` | empty result |
+| users-bulk.json | `POST /users-bulk` | names, account id, avatar path, personal space id; `email` kept as `""` |
+| attachments-list.json | `/pages/{id}/attachments?limit=2` (2 results plus `next`) | titles `example-N.png`, `fileId` dummy UUIDs, links with renumbered ids |
+| attachment-single.json | `GET /attachments/{id}` | same |
+| labels-list.json | `/pages/{id}/labels` | empty result |
+| attachment-download-redirect.txt | the 302 and the media 200 | status lines, Location as `https://media.example.com/file/{uuid}/binary` (no query), header names that matter |
+
+Leak check (all new fixtures and this section): the real site host, the real media host, the company and user names, any email address other than user@example.com, the real space key, real page, comment and file titles, real label and person names, the real author id and user key: no matches.
+
+### Open items
+
+- Inline comments: no sample had any (`results: []` on both pages). Field set, `resolutionStatus`, `properties` and the marker ref remain unseen. Probing a page that has an unresolved inline comment needs a way to find one (a CQL with `comment` is not allowed here).
+- Labels: both pages had none; `id, name, prefix` unconfirmed. `label list` fixtures need a hand-written example.
+- Folders, whiteboards, databases as `type` in children/descendants not seen; `parentCommentId` and nested replies not seen; `descendants` `next` not seen.
+- A deep ancestor chain (is it limited, does it have `next`) not probed.
+- `users-bulk` email for an active account (probably empty unless the profile is public); only a closed account was looked up.
+- Expiry of the media token and the behaviour of an expired link (status, body) untested.
+- `content-disposition` filename encoding (non-ASCII, spaces, RFC 5987) not checked beyond one name with spaces.

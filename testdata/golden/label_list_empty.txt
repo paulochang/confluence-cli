@@ -1,0 +1,5 @@
+$ cfl label list 100003
+# exit 0
+# stdout
+# stderr
+no results

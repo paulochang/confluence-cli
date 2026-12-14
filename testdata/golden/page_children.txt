@@ -1,0 +1,8 @@
+$ cfl page children 100011
+# exit 0
+# stdout
+id	type	title	depth	parent
+100017	page	Example Page 9	1	100011
+100021	page	Example Page 10	1	100011
+100041	folder	Example Folder	1	100011
+# stderr

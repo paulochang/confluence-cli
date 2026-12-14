@@ -1,0 +1,6 @@
+$ cfl attachment list 100003 --json
+# exit 0
+# stdout
+[]
+# stderr
+no results

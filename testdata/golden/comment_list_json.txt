@@ -1,0 +1,5 @@
+$ cfl comment list 100031 --json
+# exit 0
+# stdout
+[{"author":"Example User 1","authorId":"557058:00000000-0000-0000-0000-000000000001","body":"@user:557058:00000000-0000-0000-0000-000000000001 - sumdol rsi orem umdolorsi sit rem md itam em dol tame mip olorsita. Ametco!","created":"2019-03-21T12:18:55.000Z","id":"100018"},{"author":"557058:00000000-0000-0000-0000-000000000002","authorId":"557058:00000000-0000-0000-0000-000000000002","body":"Agreed.\n\nSecond paragraph with a \\ backslash.","created":"2026-12-01T09:30:00.000Z","id":"100032","parentId":"100018"},{"author":"Example User 1","authorId":"557058:00000000-0000-0000-0000-000000000001","body":"Tab here","created":"2026-12-02T10:00:00.000Z","id":"100033"}]
+# stderr

@@ -1,0 +1,9 @@
+$ cfl page ancestors 100003
+# exit 0
+# stdout
+id	type	title
+100011	page	
+100017	page	
+100001	page	
+# stderr
+warning: ancestor titles not available (confluence: HTTP 500: boom)

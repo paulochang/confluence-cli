@@ -1,0 +1,7 @@
+$ cfl page children 100011 --limit 1
+# exit 0
+# stdout
+id	type	title	depth	parent
+100017	page	Example Page 9	1	100011
+# stderr
+more: --limit 0

@@ -1,0 +1,8 @@
+$ cfl page ancestors 100003
+# exit 0
+# stdout
+id	type	title
+100011	page	Example Home
+100017	page	Example Section
+100001	page	Example Tree Page
+# stderr

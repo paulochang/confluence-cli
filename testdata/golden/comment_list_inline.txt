@@ -1,0 +1,7 @@
+$ cfl comment list 100031 --inline
+# exit 0
+# stdout
+id	author	created	resolved	body
+100034	Example User 1	2026-12-03	true	Fix this.
+100035	557058:00000000-0000-0000-0000-000000000002	2026-12-04	false	Still open.
+# stderr

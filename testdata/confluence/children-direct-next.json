@@ -1,0 +1,22 @@
+{
+ "results": [
+  {
+   "id": "100017",
+   "status": "current",
+   "title": "Example Page 9",
+   "childPosition": 0,
+   "type": "page"
+  },
+  {
+   "id": "100021",
+   "status": "current",
+   "title": "Example Page 10",
+   "childPosition": 3,
+   "type": "page"
+  }
+ ],
+ "_links": {
+  "next": "/wiki/api/v2/pages/100011/direct-children?limit=2&cursor=Y3Vyc29yLTI%3D",
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

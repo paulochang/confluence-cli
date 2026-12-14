@@ -1,0 +1,6 @@
+$ cfl comment list 100003
+# exit 0
+# stdout
+id	author	created	parent	body
+100018	Example User 1	2019-03-21		@user:557058:00000000-0000-0000-0000-000000000001 - sumdol rsi orem umdolorsi sit rem md itam em dol tame mip olorsita. Ametco!
+# stderr

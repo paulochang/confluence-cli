@@ -1,0 +1,22 @@
+{
+ "results": [
+  {
+   "isExternalCollaborator": false,
+   "personalSpaceId": "100099",
+   "accountId": "557058:00000000-0000-0000-0000-000000000001",
+   "accountType": "atlassian",
+   "publicName": "Example User 1",
+   "email": "",
+   "profilePicture": {
+    "path": "/wiki/aa-avatar/example.png",
+    "isDefault": false
+   },
+   "accountStatus": "closed",
+   "displayName": "Example User 1",
+   "timeZone": null
+  }
+ ],
+ "_links": {
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

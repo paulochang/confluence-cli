@@ -1,0 +1,5 @@
+$ cfl page ancestors 100003 --json
+# exit 0
+# stdout
+[{"id":"100011","title":"Example Home","type":"page"},{"id":"100017","title":"Example Section","type":"page"},{"id":"100001","title":"Example Tree Page","type":"page"}]
+# stderr

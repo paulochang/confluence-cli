@@ -1,0 +1,5 @@
+$ cfl page children 100011 --json
+# exit 0
+# stdout
+[{"depth":1,"id":"100017","parentId":"100011","position":0,"status":"current","title":"Example Page 9","type":"page"},{"depth":1,"id":"100021","parentId":"100011","position":3,"status":"current","title":"Example Page 10","type":"page"},{"depth":1,"id":"100041","parentId":"100011","position":5,"status":"current","title":"Example Folder","type":"folder"}]
+# stderr

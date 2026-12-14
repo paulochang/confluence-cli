@@ -1,0 +1,6 @@
+$ cfl page ancestors 100003 --json
+# exit 0
+# stdout
+[{"id":"100011","type":"page"},{"id":"100017","type":"page"},{"id":"100001","type":"page"}]
+# stderr
+warning: ancestor titles not available (confluence: HTTP 500: boom)

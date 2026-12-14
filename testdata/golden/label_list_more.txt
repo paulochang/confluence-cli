@@ -1,0 +1,7 @@
+$ cfl label list 100031 --limit 1
+# exit 0
+# stdout
+name	prefix	id
+example-label	global	100051
+# stderr
+more: --limit 0

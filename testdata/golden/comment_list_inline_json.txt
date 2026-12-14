@@ -1,0 +1,5 @@
+$ cfl comment list 100031 --inline --json
+# exit 0
+# stdout
+[{"author":"Example User 1","authorId":"557058:00000000-0000-0000-0000-000000000001","body":"Fix this.","created":"2026-12-03T11:00:00.000Z","id":"100034","resolved":true},{"author":"557058:00000000-0000-0000-0000-000000000002","authorId":"557058:00000000-0000-0000-0000-000000000002","body":"Still open.","created":"2026-12-04T12:00:00.000Z","id":"100035","resolved":false}]
+# stderr

@@ -1,0 +1,14 @@
+# GET /wiki/rest/api/content/{pageId}/child/attachment/{attId}/download  (Basic auth, redirects not followed)
+HTTP/2 302
+content-length: 0
+Location: https://media.example.com/file/{uuid}/binary
+(no cache-control, expires or age header on the 302; the real Location carries a query with the keys token, client, name, which is dropped here)
+
+# GET <Location as given>  (no Authorization header, redirects not followed)
+HTTP/2 200
+content-type: image/png
+content-length: 57487
+cache-control: private
+content-disposition: attachment; filename="example-1.png"
+access-control-allow-origin: *
+(no Location header: no further redirect; body length equals fileSize 57487 from attachment-single.json)

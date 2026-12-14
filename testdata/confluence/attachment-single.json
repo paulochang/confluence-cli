@@ -1,0 +1,26 @@
+{
+ "webuiLink": "/pages/viewpageattachments.action?pageId=100005&preview=%2F100005%2F100019%2Fexample-1.png",
+ "mediaTypeDescription": "PNG Image",
+ "pageId": "100005",
+ "downloadLink": "/rest/api/content/100005/child/attachment/att100019/download",
+ "createdAt": "2018-07-12T07:47:37Z",
+ "version": {
+  "number": 1,
+  "message": "",
+  "minorEdit": true,
+  "authorId": "557058:00000000-0000-0000-0000-000000000001",
+  "createdAt": "2018-07-12T07:47:37.000Z"
+ },
+ "comment": "",
+ "fileId": "00000000-0000-4000-8000-000000000001",
+ "mediaType": "image/png",
+ "status": "current",
+ "title": "example-1.png",
+ "fileSize": 57487,
+ "id": "att100019",
+ "_links": {
+  "download": "/rest/api/content/100005/child/attachment/att100019/download",
+  "webui": "/pages/viewpageattachments.action?pageId=100005&preview=%2F100005%2F100019%2Fexample-1.png",
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

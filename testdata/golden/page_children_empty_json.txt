@@ -1,0 +1,6 @@
+$ cfl page children 100005 --json
+# exit 0
+# stdout
+[]
+# stderr
+no results

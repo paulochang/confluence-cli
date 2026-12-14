@@ -1,0 +1,5 @@
+$ cfl page children 100001 --depth 2 --json
+# exit 0
+# stdout
+[{"depth":1,"id":"100003","parentId":"100001","position":2,"status":"current","title":"Example Page 1","type":"page"},{"depth":2,"id":"100016","parentId":"100003","position":0,"status":"current","title":"Example Page 11","type":"page"}]
+# stderr

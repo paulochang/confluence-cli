@@ -1,0 +1,9 @@
+$ cfl comment list 100031
+# exit 0
+# stdout
+id	author	created	parent	body
+100018	557058:00000000-0000-0000-0000-000000000001	2019-03-21		@user:557058:00000000-0000-0000-0000-000000000001 - sumdol rsi orem umdolorsi sit rem md itam em dol tame mip olorsita. Ametco!
+100032	557058:00000000-0000-0000-0000-000000000002	2026-12-01	100018	Agreed.\n\nSecond paragraph with a \\ backslash.
+100033	557058:00000000-0000-0000-0000-000000000001	2026-12-02		Tab here
+# stderr
+warning: author names not available (confluence: HTTP 500: boom); showing account ids

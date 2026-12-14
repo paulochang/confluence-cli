@@ -35,6 +35,11 @@ Commands:
   page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
   page recent [--space KEY] [--mine] [--limit 25] [--json]
   page view PAGE... [--format markdown|storage] [--max-bytes 32768] [--json]
+  page children PAGE [--depth 1] [--limit 25] [--json]
+  page ancestors PAGE [--json]
+  comment list PAGE [--inline] [--limit 25] [--json]
+  attachment list PAGE [--limit 50] [--json]
+  label list PAGE [--limit 25] [--json]
   space list [--type global|personal] [--limit 25] [--json]
   version   print the version
 
@@ -70,6 +75,8 @@ type options struct {
 	title    string
 	label    string
 	mine     bool
+	depth    int
+	inline   bool
 }
 
 // ctx is one command's world: where it prints and, built on first use, its
@@ -112,6 +119,12 @@ var leaves = map[string]leafDef{
 	"page view":   pageViewLeaf,
 	"page find":   pageFindLeaf,
 	"page recent": pageRecentLeaf,
+
+	"page children":   pageChildrenLeaf,
+	"page ancestors":  pageAncestorsLeaf,
+	"comment list":    commentListLeaf,
+	"attachment list": attachmentListLeaf,
+	"label list":      labelListLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
@@ -121,6 +134,12 @@ var trailers = map[string]string{
 	"page view":   pageViewTrailer,
 	"page find":   pageFindTrailer,
 	"page recent": pageRecentTrailer,
+
+	"page children":   pageChildrenTrailer,
+	"page ancestors":  pageAncestorsTrailer,
+	"comment list":    commentListTrailer,
+	"attachment list": attachmentListTrailer,
+	"label list":      labelListTrailer,
 }
 
 // groupChildren lists the subcommand names of a group, sorted.

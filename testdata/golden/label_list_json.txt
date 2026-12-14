@@ -1,0 +1,5 @@
+$ cfl label list 100031 --json
+# exit 0
+# stdout
+[{"id":"100051","name":"example-label","prefix":"global"},{"id":"100052","name":"second-label","prefix":"global"}]
+# stderr

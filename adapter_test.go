@@ -135,6 +135,60 @@ func ctLeafList() []ctLeaf {
 			EmptyArgs: []string{"--space", "NOPE"},
 		},
 		{
+			Path:    []string{"page", "children"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("page children") },
+			MinArgs: 1,
+			MaxArgs: 1,
+			Args:    []string{"100011"}, // the space homepage: two real children and a made-up folder
+			Kind:    "list",
+			JSON:    true,
+			Golden:  true,
+			CapArgs: []string{"--limit", "1"},
+		},
+		{
+			Path:    []string{"page", "ancestors"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("page ancestors") },
+			MinArgs: 1,
+			MaxArgs: 1,
+			Args:    []string{"100003"},
+			Kind:    "read", // not paged: no cap, and an empty chain is covered by its own test
+			JSON:    true,
+			Golden:  true,
+		},
+		{
+			Path:    []string{"comment", "list"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("comment list") },
+			MinArgs: 1,
+			MaxArgs: 1,
+			Args:    []string{"100031"}, // made-up page with a reply and an unknown author
+			Kind:    "list",
+			JSON:    true,
+			Golden:  true,
+			CapArgs: []string{"--limit", "1"},
+		},
+		{
+			Path:    []string{"attachment", "list"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("attachment list") },
+			MinArgs: 1,
+			MaxArgs: 1,
+			Args:    []string{"100005"},
+			Kind:    "list",
+			JSON:    true,
+			Golden:  true,
+			CapArgs: []string{"--limit", "1"},
+		},
+		{
+			Path:    []string{"label", "list"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("label list") },
+			MinArgs: 1,
+			MaxArgs: 1,
+			Args:    []string{"100031"}, // made-up page with two labels
+			Kind:    "list",
+			JSON:    true,
+			Golden:  true,
+			CapArgs: []string{"--limit", "1"},
+		},
+		{
 			Path:      []string{"space", "list"},
 			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("space list") },
 			MaxArgs:   0,
@@ -185,11 +239,17 @@ func ctRunCLI(t *testing.T, args ...string) ctResult {
 // ctRunFull made, for tests that assert what was sent.
 var ctLastRequests []string
 
+// ctLastBodies is "METHOD /path body" of every request with a body, same scope.
+var ctLastBodies []string
+
 // ctOpts shapes the fake.
 type ctOpts struct {
 	noPersonal  bool
 	foreignNext string // search: the next link of the first page is absolute on this host (a second fake that must stay unrequested)
 	bigPage     bool   // page 100003 carries ctBigStorage instead of its fixture body (made up: the fixture is under the 32 KB markdown cap)
+
+	usersBulkFails bool // POST /users-bulk answers 500
+	titlesFail     bool // GET /pages?id=... (ancestor titles) answers 500
 }
 
 const ctGoodToken = "good-token-1234"
@@ -209,6 +269,7 @@ func ctRunFull(t *testing.T, opts ctOpts, token string, args ...string) ctResult
 	code := run(args, &out, &errb)
 	f.mu.Lock()
 	ctLastRequests = append([]string(nil), f.reqs...)
+	ctLastBodies = append([]string(nil), f.bodies...)
 	f.mu.Unlock()
 	// The fake's port changes per run: goldens see a fixed host instead.
 	fixed := func(b bytes.Buffer) string {
@@ -237,6 +298,7 @@ type ctFake struct {
 	work, writes atomic.Int64
 	opts         ctOpts
 	reqs         []string // "GET /path?query" of every request, for tests that assert them
+	bodies       []string // "POST /path body" of every request that had a body
 	mu           sync.Mutex
 }
 
@@ -245,13 +307,17 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 	f := &ctFake{opts: opts}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.work.Add(1)
+		body, _ := io.ReadAll(r.Body)
 		f.mu.Lock()
 		f.reqs = append(f.reqs, r.Method+" "+r.URL.RequestURI())
+		if len(body) > 0 {
+			f.bodies = append(f.bodies, r.Method+" "+r.URL.Path+" "+string(body))
+		}
 		f.mu.Unlock()
-		if r.Method != "GET" {
+		// users-bulk is a POST that only reads: it is not a write.
+		if r.Method != "GET" && r.URL.Path != "/wiki/api/v2/users-bulk" {
 			f.writes.Add(1)
 		}
-		io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.URL.Path == "/_edge/tenant_info":
@@ -267,8 +333,13 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			f.spaces(t, w, r)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/spaces/"):
 			f.spaceByID(t, w, strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/spaces/"))
+		case r.Method == "POST" && r.URL.Path == "/wiki/api/v2/users-bulk":
+			f.usersBulk(t, w, r, body)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/pages":
 			f.pagesByTitle(t, w, r)
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/") && strings.Contains(strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/pages/"), "/"):
+			id, sub, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/pages/"), "/")
+			f.pageSub(t, w, r, id, sub)
 		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/"):
 			f.page(t, w, r, strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/pages/"))
 		default:
@@ -392,6 +463,10 @@ func (f *ctFake) spaceByID(t *testing.T, w http.ResponseWriter, id string) {
 // the real response; "twin" gets two made-up pages.
 func (f *ctFake) pagesByTitle(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
+	if q.Get("id") != "" {
+		f.pagesByID(t, w, r)
+		return
+	}
 	if q.Get("status") != "current" {
 		t.Errorf("title lookup without status=current: %s", r.URL.RequestURI())
 	}
