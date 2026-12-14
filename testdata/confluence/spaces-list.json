@@ -1,0 +1,42 @@
+{
+ "results": [
+  {
+   "spaceOwnerId": "557058:00000000-0000-0000-0000-000000000000",
+   "homepageId": "100001",
+   "createdAt": "2026-01-02T03:04:05.000Z",
+   "authorId": "557058:00000000-0000-0000-0000-000000000001",
+   "icon": null,
+   "description": null,
+   "status": "current",
+   "name": "Example Space",
+   "key": "~557058000000000000000000",
+   "id": "100002",
+   "type": "personal",
+   "_links": {
+    "webui": "/spaces/~557058000000000000000000"
+   },
+   "currentActiveAlias": "EX"
+  },
+  {
+   "spaceOwnerId": "557058:00000000-0000-0000-0000-000000000002",
+   "homepageId": "100003",
+   "createdAt": "2026-01-02T03:04:05.000Z",
+   "authorId": "557058:00000000-0000-0000-0000-000000000003",
+   "icon": null,
+   "description": null,
+   "status": "current",
+   "name": "Example Space",
+   "key": "EX",
+   "id": "100004",
+   "type": "global",
+   "_links": {
+    "webui": "/spaces/EX"
+   },
+   "currentActiveAlias": "EX"
+  }
+ ],
+ "_links": {
+  "next": "/wiki/api/v2/spaces?limit=2&cursor=Y3Vyc29yLTE=",
+  "base": "https://example.atlassian.net/wiki"
+ }
+}

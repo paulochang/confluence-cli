@@ -1,0 +1,27 @@
+{
+ "type": "known",
+ "accountId": "557058:00000000-0000-0000-0000-000000000000",
+ "accountType": "atlassian",
+ "email": "user@example.com",
+ "publicName": "Example User",
+ "profilePicture": {
+  "path": "/wiki/aa-avatar/example.png",
+  "width": 48,
+  "height": 48,
+  "isDefault": false
+ },
+ "displayName": "Example User",
+ "isExternalCollaborator": false,
+ "isGuest": false,
+ "locale": "en_US",
+ "accountStatus": "active",
+ "_expandable": {
+  "operations": "",
+  "personalSpace": ""
+ },
+ "_links": {
+  "self": "https://example.atlassian.net/wiki/rest/api/user?accountId=557058:00000000-0000-0000-0000-000000000000",
+  "base": "https://example.atlassian.net/wiki",
+  "context": ""
+ }
+}

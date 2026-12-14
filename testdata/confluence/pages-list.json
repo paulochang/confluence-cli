@@ -1,0 +1,65 @@
+{
+ "results": [
+  {
+   "authorId": "557058:00000000-0000-0000-0000-000000000000",
+   "parentType": null,
+   "parentId": null,
+   "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+   "createdAt": "2026-01-02T03:04:05.000Z",
+   "lastOwnerId": null,
+   "position": 549,
+   "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-01-02T03:04:05.000Z",
+    "ncsStepVersion": null
+   },
+   "id": "100001",
+   "spaceId": "100002",
+   "status": "current",
+   "body": {},
+   "title": "Example Page 2",
+   "_links": {
+    "editui": "/spaces/~557058000000000000000000/pages/edit-v2/100001",
+    "webui": "/spaces/~557058000000000000000000/overview",
+    "edituiv2": "/spaces/~557058000000000000000000/pages/edit-v2/100001",
+    "tinyui": "/x/AAAA"
+   }
+  },
+  {
+   "authorId": "557058:00000000-0000-0000-0000-000000000002",
+   "parentType": "page",
+   "parentId": "100001",
+   "ownerId": "557058:00000000-0000-0000-0000-000000000002",
+   "createdAt": "2026-01-02T03:04:05.000Z",
+   "sourceTemplateEntityId": "com.atlassian.confluence.plugins.confluence-space-blueprints:quickstart-page-blueprint-v6",
+   "lastOwnerId": null,
+   "position": 33,
+   "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000002",
+    "createdAt": "2026-01-02T03:04:05.000Z",
+    "ncsStepVersion": null
+   },
+   "id": "100003",
+   "spaceId": "100002",
+   "status": "current",
+   "body": {},
+   "title": "Example Page 3",
+   "_links": {
+    "editui": "/spaces/~557058000000000000000000/pages/edit-v2/100001",
+    "webui": "/spaces/~557058000000000000000000/pages/100001/Getting+started+in+Confluence",
+    "edituiv2": "/spaces/~557058000000000000000000/pages/edit-v2/100001",
+    "tinyui": "/x/AAAA"
+   }
+  }
+ ],
+ "_links": {
+  "next": "/wiki/api/v2/pages?limit=2&cursor=Y3Vyc29yLTE=",
+  "base": "https://example.atlassian.net/wiki"
+ }
+}
