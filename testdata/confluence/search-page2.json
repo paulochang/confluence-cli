@@ -1,0 +1,102 @@
+{
+ "results": [
+  {
+   "content": {
+    "id": "100014",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 7",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100014/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100014/Example+Page+7",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100014",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 7",
+   "excerpt": "dipi or u sitamet-cons etur pis emi Dolo Tamet nsec ura Scing ipsumdolor. Lor met ect ad lo Sumdolor rsitamet, tco Tetura Ipis rem mdo it ons tur iscinge mip olor-ame sectet radi cinge psum ors etconsect.\nCtetur Dipi\nOre umdolo sita co eturadipi pi\nemips://dolors.tam.nsectetura.ura/sci/ipsum/lorsi.metco/ectet/adip-lor/sumdol!--rsita://tconse.tet.ipiscingel.r",
+   "url": "/spaces/EX/pages/100014/Example+Page+7",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2026-12-13T10:47:18.000Z",
+   "friendlyLastModified": "yesterday at 12:47 PM",
+   "score": 0.0
+  },
+  {
+   "content": {
+    "id": "100015",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 8",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100015/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100015/Example+Page+8",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100015",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 8",
+   "excerpt": "mdol\nitam\nonse\ntura\nisci\nMipsu: Olors - Ametc Secteturad Radi cing\npsum\norsi\netco\nctet\ndipi\norem\numdo\n Sitamet consectet etura piscingeli em dol tam nsecte Uradi Scingel Ipsumdolo - Lor metconsec ectet adi Lorem sumd Rsita Tconse Teturad&#39;i Remip Mdolo Itame Onse",
+   "url": "/spaces/EX/pages/100015/Example+Page+8",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2026-12-11T11:26:08.000Z",
+   "friendlyLastModified": "Dec 11, 2026",
+   "score": 0.0
+  }
+ ],
+ "start": 2,
+ "limit": 2,
+ "size": 2,
+ "totalSize": 354,
+ "cqlQuery": "type = page AND contributor = currentUser ( ) ORDER BY lastmodified DESC",
+ "searchDuration": 253,
+ "archivedResultCount": 0,
+ "_links": {
+  "base": "https://example.atlassian.net/wiki",
+  "context": "/wiki",
+  "next": "/rest/api/search?next=true&cursor=Y3Vyc29yLTI%3D&limit=2&start=4&cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC",
+  "prev": "/rest/api/search?cursor=Y3Vyc29yLTI%3D&prev=true&limit=2&start=0&cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC",
+  "self": "https://example.atlassian.net/wiki/rest/api/search?cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC"
+ }
+}

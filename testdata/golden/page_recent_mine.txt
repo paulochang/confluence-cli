@@ -1,0 +1,9 @@
+$ cfl page recent --mine --limit 3
+# exit 0
+# stdout
+id	space	title	updated
+100012	EX	Example Page 5	2026-12-14
+100013	EX	Example Page 6	2026-12-14
+100014	EX	Example Page 7	2026-12-13
+# stderr
+more: 354 total; --limit 0

@@ -1,0 +1,6 @@
+$ cfl page recent --limit 1 --json
+# exit 0
+# stdout
+[{"id":"100003","space":"EX","title":"Example Page 1","type":"page","updated":"2025-02-28T08:33:28.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100003/Example+Page+1"}]
+# stderr
+more: 7072 total; --limit 0

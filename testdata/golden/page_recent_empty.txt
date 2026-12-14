@@ -1,0 +1,5 @@
+$ cfl page recent --space NOPE
+# exit 0
+# stdout
+# stderr
+no results

@@ -1,0 +1,9 @@
+$ cfl page find macro
+# exit 0
+# stdout
+id	space	title	updated
+100003	EX	Example Page 1	2025-02-28
+100005	EX	Example Page 2	2019-03-20
+100007	EX	Example Page 3	2026-12-01
+100099	ZZ	Last Page	2026-12-10
+# stderr

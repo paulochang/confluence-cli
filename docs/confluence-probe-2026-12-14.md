@@ -130,3 +130,66 @@ Note: macro parameter values (including status `colour`) are filler, so converte
 - Whether titles differing only in case can coexist in one space.
 - Page without a parent (space homepage): `parentId`/`parentType` shape untested.
 - Search `next` for a second page was not followed.
+
+## Commit 3 probe (CQL search)
+
+Read-only, classic token via the 1Password Environment, 6 GET requests to `/wiki/rest/api/search`, all 200, one `op run`, no retries, no extra variant needed. Every request used `limit=2` and the CQL was URL-encoded by curl (`-G --data-urlencode`).
+
+Requests sent:
+
+1. `GET /wiki/rest/api/search?cql=type = page AND contributor = currentUser() ORDER BY lastmodified DESC&limit=2` (200)
+2. `GET /wiki/rest/api/search?cql=type = page AND text ~ "a \"quoted\" word"&limit=2` (200)
+3. `GET /wiki/rest/api/search?cql=type = page AND text ~ "foo-bar*"&limit=2` (200)
+4. `GET /wiki` + the `_links.next` of request 1, exactly as given (200)
+5. `GET /wiki/rest/api/search?cql=<same CQL>&limit=2&cursor=<cursor from next>` only (200)
+
+### Questions and answers
+
+| Question | Answer |
+|---|---|
+| Does `contributor = currentUser()` work? | Yes, 200. 2 results, `size` 2, `totalSize` 354. Same envelope as the macro search. |
+| Is `lastModified` a full ISO instant? | Yes: `2026-12-14T10:14:04.000Z` (UTC, millisecond, `Z`). `friendlyLastModified` is the display form. Results are newest first with `ORDER BY lastmodified DESC`. |
+| Does the server echo the query? | `cqlQuery` is a normalised echo: `currentUser()` comes back as `currentUser ( )`. Do not compare it with the input string. |
+| Escaped double quotes inside a quoted value (`"a \"quoted\" word"`)? | Accepted, 200, `totalSize` 87, 2 results. No 400 seen, so no error fixture. `cqlQuery` echoes the backslashes. `\"` is a valid escape. |
+| `text ~ "foo-bar*"`? | Accepted, 200, `totalSize` 0, `results: []`, `size` 0. Not a 400. With no results there is no `next` in `_links`. Whether the hyphen or the wildcard is special was not probed (zero hits cannot tell). |
+| Does `next` contain `cql`? `start`? `limit`? `cursor`? | All four, plus `next=true`. Query keys: `next, cursor, limit, start, cql`. |
+| Does a request with only `cql` + `limit` + `cursor` return page 2? | Yes. The first result id and the second one match the as-given request. |
+| Anything off with the rebuilt request? | The response `start` is 0 instead of 2, and the `next` it returns has `start=2` instead of 4: `start` is only a count echoed from the URL, the cursor decides the position. Paging by `next` of the rebuilt request would still continue correctly (its `cursor` is the one that moves), but `start` in the envelope is wrong. Do not use the response `start` to count results when rebuilding. |
+
+### Shape of `_links` on search
+
+First page (`next` with the cursor value replaced):
+
+```
+/rest/api/search?next=true&cursor=<cursor>&limit=2&start=2&cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC
+```
+
+- No `/wiki` prefix (confirmed: the caller adds `/wiki`; `_links.context` is `/wiki`).
+- Page 2 adds `_links.prev`: `/rest/api/search?cursor=<cursor>&prev=true&limit=2&start=0&cql=...`. Page 2 `next` has `start=4`.
+- `_links.self` is absolute and carries only `cql` (no limit, no cursor).
+- The cursor is not the short `Y3Vyc29yLTE=` of the fixtures. The real one is a longer opaque token of the form `_t_<base64>_h_<base64>`, URL-encoded (`=` as `%3D`); its decoded part carries a sort value and an internal id, so it is not safe to store. The CQL in `next` is encoded with `+` for spaces and lower-case `%3d` for `=`, but `(` and `)` as `%28`/`%29`.
+- Result fields are the same as in the macro search (`content, title, excerpt, url, resultGlobalContainer, breadcrumbs, entityType, iconCssClass, lastModified, friendlyLastModified, score`).
+
+### Facts that differ from earlier sections
+
+- Correction to the commit 2 section: "`next` ... WITHOUT the original query" is wrong. `next` does repeat the original CQL (and `limit`, `start`, `cursor`, `next=true`), as the sanitised `search-macros.json` already showed. What it lacks is the `/wiki` prefix. The probe had not followed it then. A client can follow `next` as given (prefix `/wiki`), or rebuild from `cql` + `limit` + `cursor`; both returned the same page here.
+- `prev` link exists on page 2 (not seen in commit 2).
+- Request `start` in the response is unreliable when the cursor is used without `start`.
+
+### Fixtures saved
+
+All under testdata/confluence/; ids continue the numbering of earlier fixtures (100012+), titles `Example Page N` (5, 6, ...), excerpts same-length filler, space `EX`, host `example.atlassian.net`, cursor replaced with `Y3Vyc29yLTI%3D`, dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| search-mine.json | request 1 | titles, excerpts, urls, container title, ids, cursor, host replaced; `next` kept |
+| search-page2.json | request 4 (as given) | same; `next` and `prev` kept |
+
+No `search-error-400.json`: no request returned 400. Requests 2 and 3 were not saved (2: same shape; 3: empty result).
+
+### Open items
+
+- A 400 body for a malformed CQL (for example an unknown field or an unclosed quote) was not provoked: the approved requests all returned 200. The v1 error shape is still unseen.
+- Whether `-` or `*` inside a quoted `text ~` value is special is not known: the probe site returned zero hits.
+- Whether `start` has to be omitted or may be passed alongside `cursor` for a correct echo was not tested.
+- `contributor = currentUser()` totals depend on the site's index and may lag recent edits.

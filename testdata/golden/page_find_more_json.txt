@@ -1,0 +1,6 @@
+$ cfl page find macro --limit 2 --json
+# exit 0
+# stdout
+[{"id":"100003","space":"EX","title":"Example Page 1","type":"page","updated":"2025-02-28T08:33:28.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100003/Example+Page+1"},{"id":"100005","space":"EX","title":"Example Page 2","type":"page","updated":"2019-03-20T14:19:43.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2"}]
+# stderr
+more: 7072 total; --limit 0

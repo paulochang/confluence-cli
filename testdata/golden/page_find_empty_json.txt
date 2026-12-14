@@ -1,0 +1,6 @@
+$ cfl page find --space NOPE --json
+# exit 0
+# stdout
+[]
+# stderr
+no results

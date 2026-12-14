@@ -32,6 +32,8 @@ const rootHelp = `cfl: read Confluence Cloud from the command line.
 usage: cfl COMMAND [flags]; cfl COMMAND -h shows a command's flags.
 
 Commands:
+  page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
+  page recent [--space KEY] [--mine] [--limit 25] [--json]
   page view PAGE... [--format markdown|storage] [--max-bytes 32768] [--json]
   space list [--type global|personal] [--limit 25] [--json]
   version   print the version
@@ -63,6 +65,11 @@ type options struct {
 	typ      string
 	format   string
 	maxBytes optInt
+	cql      string
+	space    string
+	title    string
+	label    string
+	mine     bool
 }
 
 // ctx is one command's world: where it prints and, built on first use, its
@@ -101,15 +108,19 @@ var leaves = map[string]leafDef{
 			return nil
 		},
 	},
-	"space list": spaceListLeaf,
-	"page view":  pageViewLeaf,
+	"space list":  spaceListLeaf,
+	"page view":   pageViewLeaf,
+	"page find":   pageFindLeaf,
+	"page recent": pageRecentLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
 var trailers = map[string]string{
-	"version":    "Environment: none\n",
-	"space list": spaceListTrailer,
-	"page view":  pageViewTrailer,
+	"version":     "Environment: none\n",
+	"space list":  spaceListTrailer,
+	"page view":   pageViewTrailer,
+	"page find":   pageFindTrailer,
+	"page recent": pageRecentTrailer,
 }
 
 // groupChildren lists the subcommand names of a group, sorted.

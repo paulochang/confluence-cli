@@ -291,3 +291,43 @@ func TestPageURL(t *testing.T) {
 		}
 	}
 }
+
+// v1 search (probe 2026-12-14): next is /rest/api/search?next=true&cursor=...
+// with NO /wiki prefix, and the sanitised fixture also shows cql and start in
+// it. Only the cursor is used; the request stays on our path, with our query.
+func TestListFollowsAV1SearchNextOnOurOwnPath(t *testing.T) {
+	site, log := fakeHost(t, func(r rec, w http.ResponseWriter) {
+		q, _ := url.ParseQuery(r.Query)
+		if q.Get("cursor") == "" {
+			io.WriteString(w, `{"results":[{"id":"1"},{"id":"2"}],"totalSize":3,"_links":{"next":"/rest/api/search?next=true&cursor=C1&limit=2&start=2&cql=type%3Dother","base":"https://elsewhere.example/wiki"}}`)
+			return
+		}
+		io.WriteString(w, `{"results":[{"id":"3"}],"totalSize":3,"_links":{}}`)
+	})
+	p, err := newClient(t, site.URL).List("/wiki/rest/api/search", url.Values{"cql": {"type = page"}}, 0, 25)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids(p) != "1,2,3" || p.More {
+		t.Errorf("ids %s more %v", ids(p), p.More)
+	}
+	qs := queries(log)
+	for i, q := range qs {
+		if q.Get("cql") != "type = page" || q.Get("start") != "" || q.Get("next") != "" {
+			t.Errorf("request %d query %v: not our own cql / carries next-link params", i, q)
+		}
+	}
+	if got := strings.Join(log.paths(), ","); got != "GET /wiki/rest/api/search,GET /wiki/rest/api/search" || qs[1].Get("cursor") != "C1" {
+		t.Errorf("paths %s cursor %q", got, qs[1].Get("cursor"))
+	}
+}
+
+func TestListReportsTheServersTotal(t *testing.T) {
+	site, _ := fakeHost(t, func(r rec, w http.ResponseWriter) {
+		io.WriteString(w, `{"results":[{"id":"1"},{"id":"2"}],"totalSize":7072,"_links":{"next":"/rest/api/search?cursor=C1"}}`)
+	})
+	p, err := newClient(t, site.URL).List("/wiki/rest/api/search", nil, 2, 25)
+	if err != nil || p.Total != 7072 || !p.More {
+		t.Errorf("%v total %d more %v", err, p.Total, p.More)
+	}
+}

@@ -105,6 +105,17 @@ func listStatus(w io.Writer, shown int, more bool, limit, requestCap int) {
 	}
 }
 
+// listStatusTotal is listStatus for a server that counts its matches: a capped
+// list says how many there are, `more: N total; --limit 0`. Without a count (or
+// with --limit 0, where the request cap stopped the list) it is listStatus.
+func listStatusTotal(w io.Writer, shown int, more bool, total, limit, requestCap int) {
+	if !more || limit == 0 || total <= shown {
+		listStatus(w, shown, more, limit, requestCap)
+		return
+	}
+	fmt.Fprintf(w, "more: %d total; --limit 0\n", total)
+}
+
 // date trims an instant (2026-01-02T03:04:05.000Z) to YYYY-MM-DD for plain
 // output; JSON keeps the full instant. Anything that does not start with a
 // date is returned unchanged.

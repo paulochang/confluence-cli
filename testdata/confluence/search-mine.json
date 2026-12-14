@@ -1,0 +1,101 @@
+{
+ "results": [
+  {
+   "content": {
+    "id": "100012",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 5",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100012/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100012/Example+Page+5",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100012",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 5",
+   "excerpt": "Do tame nsec Uradipisc scingeli ip lorsitametc m ectetura adipiscing lore sumdolor rs tco Te ipiscingelitse rem mdolorsit.\nItame\nOnse turadipisc is mipsumdo ol a sectetur radipi cingel Ps:\nOrs etc cteturadi dipisc o umdol si Consecte &amp; etura, P+\nEmi dol tametcons nsec u scing Ip-, Lorsitame Metconsec &amp; ectet,  adipi lo Sumdo, rsit tc teturad\nIpi rem mdolo It",
+   "url": "/spaces/EX/pages/100012/Example+Page+5",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2026-12-14T10:14:04.000Z",
+   "friendlyLastModified": "about 5 hours ago",
+   "score": 0.0
+  },
+  {
+   "content": {
+    "id": "100013",
+    "type": "page",
+    "status": "current",
+    "title": "Example Page 6",
+    "childTypes": {},
+    "macroRenderedOutput": {},
+    "restrictions": {},
+    "_expandable": {
+     "container": "",
+     "metadata": "",
+     "extensions": "",
+     "operations": "",
+     "children": "",
+     "history": "/rest/api/content/100013/history",
+     "ancestors": "",
+     "body": "",
+     "version": "",
+     "descendants": "",
+     "space": "/rest/api/space/EX"
+    },
+    "_links": {
+     "webui": "/spaces/EX/pages/100013/Example+Page+6",
+     "self": "https://example.atlassian.net/wiki/rest/api/content/100013",
+     "tinyui": "/x/AAAA"
+    }
+   },
+   "title": "Example Page 6",
+   "excerpt": "On turadi isc Mipsu olorsita ametco se radipisci cingelit, ps orsi et cte dip oremi umdolor sit conse etu piscing:\nEmipsum dolo\nTametconsect - Nsecte Ur\nScing-ip\nLorsitame Metcons\nEctetur Adipiscinge\nLorem Sumdolorsit\nRsitam\nTconsec\ntetur ipi\nremipsum-mdol-itam-onse-turadipiscin\nIscingel-mips-olor-Amet-secteturadip\nRadip Cingelitsed Psumd Ors!--etcon://ctetu",
+   "url": "/spaces/EX/pages/100013/Example+Page+6",
+   "resultGlobalContainer": {
+    "title": "Example Space",
+    "displayUrl": "/spaces/EX"
+   },
+   "breadcrumbs": [],
+   "entityType": "content",
+   "iconCssClass": "aui-icon content-type-page",
+   "lastModified": "2026-12-14T09:35:42.000Z",
+   "friendlyLastModified": "about 6 hours ago",
+   "score": 0.0
+  }
+ ],
+ "start": 0,
+ "limit": 2,
+ "size": 2,
+ "totalSize": 354,
+ "cqlQuery": "type = page AND contributor = currentUser ( ) ORDER BY lastmodified DESC",
+ "searchDuration": 225,
+ "archivedResultCount": 0,
+ "_links": {
+  "base": "https://example.atlassian.net/wiki",
+  "context": "/wiki",
+  "next": "/rest/api/search?next=true&cursor=Y3Vyc29yLTI%3D&limit=2&start=2&cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC",
+  "self": "https://example.atlassian.net/wiki/rest/api/search?cql=type+%3d+page+AND+contributor+%3d+currentUser%28%29+ORDER+BY+lastmodified+DESC"
+ }
+}

@@ -23,6 +23,9 @@ type Page struct {
 	More bool
 	// Requests is how many HTTP requests the call made.
 	Requests int
+	// Total is the server's own count of all matches (v1 search `totalSize`),
+	// 0 when the endpoint does not send one (v2 lists).
+	Total int
 }
 
 // List GETs a collection and follows its cursor. Response shape, confirmed by
@@ -30,7 +33,10 @@ type Page struct {
 //
 //	{"results":[...],"_links":{"next":"/wiki/api/v2/<path>?<query>&cursor=<opaque>","base":"https://<site>/wiki"}}
 //
-// (v1 search also has _links.next; not probed yet.) pageSize is the API's default page size
+// v1 search has the same `results` and `_links.next`, plus `totalSize`; its
+// next is `/rest/api/search?next=true&cursor=...` (no /wiki prefix, and the
+// sanitised fixture shows cql and start in it), which only matters to what is
+// ignored: everything but the cursor. pageSize is the API's default page size
 // for the endpoint (25; attachments 50). limit is what the caller wants:
 //
 //   - limit == pageSize sends no `limit` parameter (the API default);
@@ -70,8 +76,9 @@ func (c *Client) List(path string, query url.Values, limit, pageSize int) (*Page
 			q.Set("cursor", cursor)
 		}
 		var env struct {
-			Results *[]json.RawMessage `json:"results"`
-			Links   struct {
+			Results   *[]json.RawMessage `json:"results"`
+			TotalSize int                `json:"totalSize"`
+			Links     struct {
 				Next string `json:"next"`
 			} `json:"_links"`
 		}
@@ -83,6 +90,7 @@ func (c *Client) List(path string, query url.Values, limit, pageSize int) (*Page
 			return nil, fmt.Errorf("confluence: GET %s: response has no results array", path)
 		}
 		pg.Results = append(pg.Results, *env.Results...)
+		pg.Total = env.TotalSize
 		next := env.Links.Next
 		if limit > 0 && len(pg.Results) >= limit {
 			pg.More = len(pg.Results) > limit || next != ""

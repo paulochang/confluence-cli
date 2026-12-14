@@ -1,0 +1,8 @@
+$ cfl page find macro --limit 2
+# exit 0
+# stdout
+id	space	title	updated
+100003	EX	Example Page 1	2025-02-28
+100005	EX	Example Page 2	2019-03-20
+# stderr
+more: 7072 total; --limit 0

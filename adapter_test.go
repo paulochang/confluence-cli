@@ -113,6 +113,28 @@ func ctLeafList() []ctLeaf {
 			Golden:  true,
 		},
 		{
+			Path:      []string{"page", "find"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("page find") },
+			MinArgs:   0,
+			MaxArgs:   -1,
+			Args:      []string{"macro"},
+			Kind:      "list",
+			JSON:      true,
+			Golden:    true,
+			CapArgs:   []string{"--limit", "1"},
+			EmptyArgs: []string{"--space", "NOPE"}, // the fake finds nothing in an unknown space
+		},
+		{
+			Path:      []string{"page", "recent"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("page recent") },
+			MaxArgs:   0,
+			Kind:      "list",
+			JSON:      true,
+			Golden:    true,
+			CapArgs:   []string{"--limit", "1"},
+			EmptyArgs: []string{"--space", "NOPE"},
+		},
+		{
 			Path:      []string{"space", "list"},
 			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("space list") },
 			MaxArgs:   0,
@@ -165,8 +187,9 @@ var ctLastRequests []string
 
 // ctOpts shapes the fake.
 type ctOpts struct {
-	noPersonal bool
-	bigPage    bool // page 100003 carries ctBigStorage instead of its fixture body (made up: the fixture is under the 32 KB markdown cap)
+	noPersonal  bool
+	foreignNext string // search: the next link of the first page is absolute on this host (a second fake that must stay unrequested)
+	bigPage     bool   // page 100003 carries ctBigStorage instead of its fixture body (made up: the fixture is under the 32 KB markdown cap)
 }
 
 const ctGoodToken = "good-token-1234"
@@ -236,6 +259,8 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 		case !strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") || !ctAuthOK(r):
 			w.WriteHeader(403) // what Confluence answers to any bad credential (probe 2026-12-14)
 			w.Write(ctFixture(t, "error-403-cannot-access.json"))
+		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":
+			f.search(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":
 			f.spaceByKey(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces":
@@ -390,4 +415,51 @@ func ctBigStorage(t *testing.T) string {
 	}
 	json.Unmarshal(ctFixture(t, "page-storage-1.json"), &page)
 	return page.Body.Storage.Value + strings.Repeat("<p>Filler paragraph that is not in the real page.</p>\n", 200)
+}
+
+// search serves GET /wiki/rest/api/search. A cql that names the space "NOPE"
+// finds nothing. Otherwise the first page is the probe's real response (3
+// results, totalSize 7072, a next link with the v1 shape: no /wiki prefix, cql
+// and start repeated); the page behind its cursor is made up (one more page,
+// no next). Page results are rewritten to carry opts.foreignNext when set.
+func (f *ctFake) search(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("cql") == "" {
+		t.Errorf("search without cql: %s", r.URL.RequestURI())
+	}
+	// contributor = currentUser() (page recent --mine) is served from the real
+	// probe fixtures search-mine.json and search-page2.json (their cursors are
+	// the same, so a client must stop after page 2: use --limit 3 there).
+	fixture := "search-macros.json"
+	if strings.Contains(q.Get("cql"), "currentUser()") {
+		fixture = "search-mine.json"
+		if q.Get("cursor") != "" {
+			fixture = "search-page2.json"
+		}
+	}
+	var env map[string]any
+	json.Unmarshal(ctFixture(t, fixture), &env)
+	switch {
+	case strings.Contains(q.Get("cql"), `"NOPE"`):
+		env["results"], env["size"], env["totalSize"] = []any{}, 0, 0
+		env["_links"] = map[string]any{"base": "https://example.atlassian.net/wiki", "context": "/wiki"}
+	case fixture != "search-macros.json":
+		// real fixture, served as is
+	case q.Get("cursor") != "":
+		// made up (not from the probe): the page behind the macro search cursor
+		last := map[string]any{
+			"content":               map[string]any{"id": "100099", "type": "page", "status": "current", "title": "Last\tPage", "_links": map[string]any{"webui": "/spaces/ZZ/pages/100099/Last+Page"}},
+			"title":                 "@@@hl@@@Last@@@endhl@@@ Page",
+			"resultGlobalContainer": map[string]any{"title": "Last Space", "displayUrl": "/spaces/ZZ"},
+			"lastModified":          "2026-12-10T09:00:00.000Z",
+		}
+		env["results"], env["size"], env["start"] = []any{last}, 1, 3
+		env["_links"] = map[string]any{"base": "https://example.atlassian.net/wiki", "context": "/wiki"}
+	default:
+		if f.opts.foreignNext != "" && fixture == "search-macros.json" {
+			env["_links"].(map[string]any)["next"] = f.opts.foreignNext + "/wiki/rest/api/search?next=true&cursor=Y3Vyc29yLTE="
+		}
+	}
+	b, _ := json.Marshal(env)
+	w.Write(b)
 }

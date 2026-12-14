@@ -1,0 +1,5 @@
+$ cfl page find macro --json
+# exit 0
+# stdout
+[{"id":"100003","space":"EX","title":"Example Page 1","type":"page","updated":"2025-02-28T08:33:28.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100003/Example+Page+1"},{"id":"100005","space":"EX","title":"Example Page 2","type":"page","updated":"2019-03-20T14:19:43.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100005/Example+Page+2"},{"id":"100007","space":"EX","title":"Example Page 3","type":"page","updated":"2026-12-01T10:13:22.000Z","url":"https://example.atlassian.net/wiki/spaces/EX/pages/100007/Example+Page+3"},{"id":"100099","space":"ZZ","title":"Last Page","type":"page","updated":"2026-12-10T09:00:00.000Z","url":"https://example.atlassian.net/wiki/spaces/ZZ/pages/100099/Last+Page"}]
+# stderr
