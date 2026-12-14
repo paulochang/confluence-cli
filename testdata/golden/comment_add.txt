@@ -1,0 +1,6 @@
+$ cfl comment add 100061 --body A **bold** remark
+# exit 0
+# stdout
+would add comment (37 bytes storage) to page 100061 "Example Page 31"
+# stderr
+dry run: add --apply to write

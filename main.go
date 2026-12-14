@@ -42,9 +42,11 @@ Commands:
   page move PAGE (--parent|--before|--after PAGE) [--apply] [--json]
   page delete PAGE... [--apply] [--json]
   comment list PAGE [--inline] [--limit 25] [--json]
+  comment add PAGE (--body TEXT | --file F|-) [--format raw|markdown] [--apply] [--json]
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
   label list PAGE [--limit 25] [--json]
+  label add|remove PAGE LABEL... [--apply] [--json]
   api search WORDS... [--method M] [--limit 20] [--json]
   api describe METHOD PATH [--json]
   api get PATH [--max-bytes 65536]
@@ -157,9 +159,12 @@ var leaves = map[string]leafDef{
 	"page move":           pageMoveLeaf,
 	"page delete":         pageDeleteLeaf,
 	"comment list":        commentListLeaf,
+	"comment add":         commentAddLeaf,
 	"attachment list":     attachmentListLeaf,
 	"attachment download": attachmentDownloadLeaf,
 	"label list":          labelListLeaf,
+	"label add":           labelAddLeaf,
+	"label remove":        labelRemoveLeaf,
 	"api search":          apiSearchLeaf,
 	"api describe":        apiDescribeLeaf,
 	"api get":             apiGetLeaf,
@@ -183,9 +188,12 @@ var trailers = map[string]string{
 	"page move":           pageMoveTrailer,
 	"page delete":         pageDeleteTrailer,
 	"comment list":        commentListTrailer,
+	"comment add":         commentAddTrailer,
 	"attachment list":     attachmentListTrailer,
 	"attachment download": attachmentDownloadTrailer,
 	"label list":          labelListTrailer,
+	"label add":           labelAddTrailer,
+	"label remove":        labelRemoveTrailer,
 	"api search":          apiSearchTrailer,
 	"api describe":        apiDescribeTrailer,
 	"api get":             apiGetTrailer,

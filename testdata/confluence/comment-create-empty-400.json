@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "status": 400,
+      "code": "BAD_REQUEST",
+      "title": "Could not create content with type comment",
+      "detail": null
+    }
+  ]
+}

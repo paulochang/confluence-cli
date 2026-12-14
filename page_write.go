@@ -123,19 +123,28 @@ func readPageBody(o *options, hint string) (string, error) {
 	if !utf8.Valid(b) {
 		return fail("--file is not valid UTF-8")
 	}
-	text := string(b)
-	if o.format == "raw" || o.format == "stripped" {
+	return storageFromText(string(b), o.format, "--file", hint)
+}
+
+// storageFromText turns input text into storage: markdown is converted, raw
+// and stripped are only checked. what names the input in errors (--file,
+// --body).
+func storageFromText(text, format, what, hint string) (string, error) {
+	fail := func(f string, a ...any) (string, error) {
+		return "", usageError{what + ": " + fmt.Sprintf(f, a...), hint}
+	}
+	if format == "raw" || format == "stripped" {
 		if t := strings.TrimSpace(text); t == "" || t[0] != '<' {
-			return fail("--file: not storage format (XHTML): does not start with a tag; use --format markdown")
+			return fail("not storage format (XHTML): does not start with a tag; use --format markdown")
 		}
 		if err := convert.CheckStorage(text); err != nil {
-			return fail("--file: %v; for markdown use --format markdown", err)
+			return fail("%v; for markdown use --format markdown", err)
 		}
 		return text, nil
 	}
 	st, err := convert.MarkdownToStorage(text)
 	if err != nil {
-		return fail("--file: %v", err)
+		return fail("%v", err)
 	}
 	return st, nil
 }

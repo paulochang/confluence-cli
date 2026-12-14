@@ -1,0 +1,6 @@
+$ cfl label remove 100061 example-label
+# exit 0
+# stdout
+would remove labels example-label from page 100061 "Example Page 31"
+# stderr
+dry run: add --apply to write

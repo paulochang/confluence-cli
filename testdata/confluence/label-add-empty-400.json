@@ -1,0 +1,4 @@
+{
+  "statusCode": 400,
+  "message": "java.lang.IllegalArgumentException: Invalid label ''"
+}

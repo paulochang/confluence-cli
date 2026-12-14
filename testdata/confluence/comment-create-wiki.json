@@ -1,0 +1,24 @@
+{
+  "id": "100074",
+  "status": "current",
+  "title": "Re: Example Page 40",
+  "pageId": "100070",
+  "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T18:09:37.027Z",
+    "contributorIds": []
+  },
+  "body": {
+    "storage": {
+      "representation": "storage",
+      "value": "<p><strong>wiki</strong> comment</p>"
+    }
+  },
+  "_links": {
+    "webui": "/spaces/EX/pages/100070/Example+Page+40?focusedCommentId=100074",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

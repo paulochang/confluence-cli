@@ -1,11 +1,15 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
+	"github.com/paulochang/confluence-cli/internal/client"
 	"github.com/paulochang/confluence-cli/internal/convert"
 )
 
@@ -162,4 +166,145 @@ func authorNames(c *ctx, docs []commentDoc) map[string]string {
 // line) into a space, so a comment body reads on one line in the list.
 func hardBreaksToSpaces(md string) string {
 	return strings.ReplaceAll(md, "\\\n", " ")
+}
+
+// ---- add ----
+
+const commentAddTrailer = `PAGE is a page id, a page URL on the configured site, or KEY:Title. Give
+exactly one of --body and --file. markdown (default) is a strict subset like
+page create; raw and stripped are storage XHTML, checked well-formed. A trashed
+page is refused. A comment leaves the page version unchanged.
+JSON fields: id,commentId,title,type,bytes,url,dryRun
+Environment: see cfl -h
+`
+
+var commentAddLeaf = leafDef{
+	short: "add a footer comment to a page",
+	help: `usage: cfl comment add PAGE (--body TEXT | --file F|-) [--format markdown|stripped|raw] [--apply] [--json]
+Add a footer comment; a dry run unless --apply.
+`,
+	flags: func(fs *flag.FlagSet, o *options) {
+		fs.Var(&o.body, "body", "the comment as `TEXT`")
+		fs.StringVar(&o.file, "file", "", "comment from `FILE`, or - for stdin")
+		fs.StringVar(&o.format, "format", "markdown", "comment body in `FORMAT`: markdown, stripped or raw")
+		writeFlags(fs, o)
+	},
+	minArgs: 1,
+	maxArgs: 1,
+	run:     runCommentAdd,
+}
+
+func runCommentAdd(c *ctx, o *options, args []string) error {
+	const hint = "cfl comment add -h"
+	if err := checkWriteMode(o, hint); err != nil {
+		return err
+	}
+	if o.body.set == (o.file != "") {
+		return usageError{"give exactly one of --body TEXT and --file F (or - for stdin)", hint}
+	}
+	if err := checkFormat(o.format, hint); err != nil {
+		return err
+	}
+	ref, err := parsePageRef(args[0], siteOf(c))
+	var ru refUsage
+	if errors.As(err, &ru) {
+		return usageError{ru.Error(), hint}
+	}
+	if err != nil {
+		return err
+	}
+	var storage string
+	if o.file != "" {
+		storage, err = readPageBody(o, hint)
+	} else {
+		if strings.TrimSpace(o.body.s) == "" {
+			return usageError{"--body is empty", hint}
+		}
+		storage, err = storageFromText(o.body.s, o.format, "--body", hint)
+	}
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(storage) == "" {
+		return usageError{"the comment is empty", hint}
+	}
+	cl, err := c.api()
+	if err != nil {
+		return err
+	}
+	id, err := newResolver(c).resolve(ref)
+	if err != nil {
+		return fmt.Errorf("%s: %w", ref.raw, err)
+	}
+	cur, err := getCurrentPage(cl, id, "nothing was added")
+	if err != nil {
+		return err
+	}
+	typ, quoted := cur.pageType(), strconv.Quote(oneLine(cur.Title))
+	if !o.apply {
+		return printDry(c, o, map[string]any{"id": id, "title": cur.Title, "type": typ, "bytes": len(storage)},
+			fmt.Sprintf("would add comment (%d bytes storage) to %s %s %s", len(storage), typ, id, quoted))
+	}
+	rec := struct {
+		PageID string `json:"pageId"`
+		Body   struct {
+			Representation string `json:"representation"`
+			Value          string `json:"value"`
+		} `json:"body"`
+	}{PageID: id}
+	rec.Body.Representation, rec.Body.Value = "storage", storage
+	payload, err := encodeNoEscape(rec)
+	if err != nil {
+		return err
+	}
+	data, err := cl.Raw("POST", "/wiki/api/v2/footer-comments", payload)
+	if err != nil {
+		return commentError(err, id)
+	}
+	var made struct {
+		ID    string `json:"id"`
+		Links struct {
+			Webui string `json:"webui"`
+		} `json:"_links"`
+	}
+	if err := json.Unmarshal(data, &made); err != nil || made.ID == "" {
+		return errors.New("confluence: unreadable answer to POST /wiki/api/v2/footer-comments")
+	}
+	u := client.PageURL(cl.Site(), made.Links.Webui)
+	if o.json {
+		return writeJSON(c.out, map[string]any{"id": id, "commentId": made.ID, "title": cur.Title, "type": typ, "bytes": len(storage), "url": u})
+	}
+	fmt.Fprintf(c.out, "added comment %s to %s %s %s %s\n", made.ID, typ, id, quoted, u)
+	return nil
+}
+
+// getCurrentPage reads a page and refuses one that is not current; what says
+// what was not done ("nothing was added").
+func getCurrentPage(cl *client.Client, id, what string) (pageDoc, error) {
+	cur, err := getPage(cl, id)
+	if err != nil {
+		return cur, err
+	}
+	switch cur.Status {
+	case "current":
+		return cur, nil
+	case "trashed":
+		return cur, fmt.Errorf("page %s is in the trash: %s", id, what)
+	}
+	return cur, fmt.Errorf("page %s is %s; only current pages can be changed: %s", id, cur.Status, what)
+}
+
+// commentError words the v2 refusals of a comment create in one line.
+func commentError(err error, id string) error {
+	var ce *client.Error
+	if !errors.As(err, &ce) {
+		return err
+	}
+	switch {
+	case ce.Status == 404 && strings.Contains(ce.Raw, "Could not find container"):
+		return fmt.Errorf("comment refused: page %s does not exist or is in the trash", id)
+	case ce.Status == 400 && len(ce.Messages) > 0:
+		return errors.New("comment refused: " + oneLine(strings.Join(ce.Messages, "; ")))
+	}
+	return err
 }

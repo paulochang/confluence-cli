@@ -1,0 +1,20 @@
+{
+  "statusCode": 400,
+  "data": {
+    "authorized": true,
+    "valid": false,
+    "errors": [
+      {
+        "message": {
+          "key": "label.contains.invalid.chars",
+          "args": [
+            "global:a:b",
+            " , !, #, &, (, ), *, ,, ., :, ;, <, >, ?, @, [, ], ^"
+          ]
+        }
+      }
+    ],
+    "successful": false
+  },
+  "message": "com.atlassian.confluence.api.service.exceptions.api.BadRequestException: Could not add labels to content with id ContentId{id=100070}"
+}

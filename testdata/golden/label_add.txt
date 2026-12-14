@@ -1,0 +1,6 @@
+$ cfl label add 100061 New-Label
+# exit 0
+# stdout
+would add labels new-label to page 100061 "Example Page 31"
+# stderr
+dry run: add --apply to write

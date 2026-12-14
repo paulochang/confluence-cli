@@ -1,0 +1,10 @@
+{
+  "errors": [
+    {
+      "status": 404,
+      "code": "NOT_FOUND",
+      "title": "Could not find container with id [100072], type [page], and status [current]",
+      "detail": null
+    }
+  ]
+}

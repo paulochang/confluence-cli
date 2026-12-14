@@ -474,3 +474,81 @@ Leak check (new fixtures and this section): grep for the real site host, the rea
 - before/after with a FOLDER as the target not probed (only append).
 - Moving to a page under a live doc, `position` semantics beyond ordering (values are large, not dense), and whether v1 move requires the `X-Atlassian-Token` header (it was not sent and worked) are not further explored.
 - Permission errors (403) on move/delete not probed.
+
+## Commit 7c probe (comment add and labels)
+
+Third live WRITE probe, same playground folder in the personal space. Auth as before (classic token via `op run`, never printed). 44 requests: 6 GET, 23 POST (3 page creates, 8 comment creates, 12 label adds), 15 DELETE (2 page trashes plus 1 earlier trash of T, 4 comment deletes, 8 label removes). Every write went to a page created in this probe. Sanitised placeholders: folder `100030`, space `100010`/`EX`, plain page P `100070` (`Example Page 40`), live doc L `100071` (`Example Page 41`), page T `100072` (trashed before use), comments `100073` (storage, on P), `100074` (wiki, on P), `100075` (ADF, on P), `100076` (on L), label ids `100080` to `100088`.
+
+Final status: P, L and T are trashed (not purged). All four comments created were deleted with v2 DELETE (204). Labels left behind on the trashed P: `two`, `words`, `cfl-probe-m1`, `cfl-probe-m2` (not removed, to stay within the request budget; the page is trashed). The `my:` personal label and the other labels were removed.
+
+| Question | Request | Answer |
+|---|---|---|
+| 1. Create a footer comment | POST /wiki/api/v2/footer-comments `{pageId, body:{representation:"storage", value:"<p>..</p>"}}` | 201 (not 200, unlike page create), `Content-Type: application/json`, `Location: /wiki/api/v2/footer-comments/<id>`. Body: `id`, `status: current`, `title: "Re: <page title>"`, `pageId`, `version{number:1,message:"",minorEdit,authorId,createdAt,contributorIds:[]}`, `body.storage{representation,value}` (echoed as sent), `_links{webui (with ?focusedCommentId=<id>), base}`. No `resolutionStatus`, unlike the list. Fixture comment-create.json. |
+| Does the page version change? | GET /pages/{P} after the comment and again after labels | No. `version.number` stays 1, same `createdAt`. |
+| 2. Other representations | POST with `wiki`, then `atlas_doc_format` (value a JSON string) | Both 201. The server converts and stores storage: `*wiki* comment` became `<p><strong>wiki</strong> comment</p>`, the ADF paragraph became `<p>adf</p>`. The response always shows `representation: storage`. Informational. Fixture comment-create-wiki.json. |
+| 3. Comment on a live doc | POST with L's pageId | 201, identical shape, `title: "Re: <live title>"`. No difference. Fixture comment-create-live.json. |
+| 4. Comment on a trashed page / missing id | POST with T's id; with `999999999` | Both 404 `{"errors":[{"status":404,"code":"NOT_FOUND","title":"Could not find container with id [<id>], type [page], and status [current]","detail":null}]}`. Same text for trashed and missing (the id is in the title). Fixtures comment-create-trashed-404.json, comment-create-missing-404.json. |
+| 5. Malformed storage | POST with `<p>unclosed` | 400 `BAD_REQUEST`, title `Error parsing xhtml: Unexpected close tag </xml>; expected </p>.\n at [row,col {unknown-source}]: [1,376]` (the server wraps the body in an `<xml>` element, so the column is not meaningful). Fixture comment-create-malformed-400.json. |
+| Empty body | POST with `value: ""` | 400 `BAD_REQUEST`, title `Could not create content with type comment`. Whitespace-only not probed. Fixture comment-create-empty-400.json. |
+| 6. Blog post comments | `go run . api describe POST /wiki/api/v2/footer-comments` (offline) | Body properties, all optional in the schema: `pageId`, `blogPostId`, `attachmentId`, `customContentId`, `parentCommentId`, `body`. So a blog id needs `blogPostId`, not `pageId`; `parentCommentId` makes a reply. Not probed. |
+| 7. Add one label | POST /wiki/rest/api/content/{P}/label `[{"prefix":"global","name":"cfl-probe-a"}]` | 200, `Content-Type: application/json`. Body `{"results":[{"prefix","name","id","label"}],"start":0,"limit":200,"size":N}`, where `results` is the page's WHOLE label list after the add, not just the new label. Fixture label-add.json. |
+| Several in one POST | POST `[m1, m2]` | 200, one request, both added; results list all 3 labels of the page. Fixture label-add-multi.json. |
+| 8. Label already present | POST `cfl-probe-a` again | 200, no duplicate, same list and ids. Idempotent; cfl cannot tell "already there" from the response, so it must compare against `label list` first for `nothing to do`. |
+| 9. Uppercase | POST `CFL-Probe-B` | 200, stored lowercase as `cfl-probe-b`. |
+| A space | POST `two words` | 200, split into TWO labels `two` and `words` (no error). Fixture label-add-space-split.json. |
+| Special characters | POST `a:b` | 400, v1 error shape: `{"statusCode":400,"data":{"authorized":true,"valid":false,"errors":[{"message":{"key":"label.contains.invalid.chars","args":["global:a:b"," , !, #, &, (, ), *, ,, ., :, ;, <, >, ?, @, [, ], ^"]}}],"successful":false},"message":"...BadRequestException: Could not add labels to content with id ContentId{id=<id>}"}`. The args list the refused characters: space, `!`, `#`, `&`, `(`, `)`, `*`, `,`, `.`, `:`, `;`, `<`, `>`, `?`, `@`, `[`, `]`, `^`. Fixture label-add-colon-400.json. |
+| Non-ASCII | POST `ä` | 200, accepted and stored as `ä`. |
+| Empty name | POST `""` | 400 `{"statusCode":400,"message":"java.lang.IllegalArgumentException: Invalid label ''"}`. Fixture label-add-empty-400.json. |
+| Mixed batch | POST `[ok, a:b]` | 400, the same error, and the valid label `cfl-probe-ok` was NOT added: the batch is atomic. The error names only the first bad label. |
+| 10. Version change | GET /pages/{P} after all label changes | No. `version.number` still 1. |
+| 11. Remove a present label | DELETE /wiki/rest/api/content/{P}/label?name=cfl-probe-a | 204, empty body. |
+| Remove an absent label | DELETE ...?name=never-there | 404 `{"statusCode":404,"data":{...},"message":"...NotFoundException: No label found with name: never-there"}`. Fixture label-remove-absent-404.json. |
+| URL-encoding | DELETE ...?name=%C3%A4 | 204, the percent-encoded `ä` removed the label. Names with `:` or space cannot exist, so there is nothing to encode beyond UTF-8 percent-encoding. |
+| Case on delete | DELETE ...?name=CFL-Probe-B | 204, removed `cfl-probe-b`: the server lowercases the name on delete too. |
+| 12. State afterwards | GET /wiki/api/v2/pages/{P}/labels | 200, `results[]` of `{id,name,prefix}` (no `label` field), `_links` with `base` only, sorted by id, not by name. Fixture labels-after.json. A `my` prefix label shows `prefix: "my"`. |
+| Personal `my:` label | POST `[{"prefix":"my","name":"cfl-probe-my"}]` | 200, stored with `prefix: my`. DELETE ?name=`my:cfl-probe-my` is 404 (`No label found with name: my:cfl-probe-my`); DELETE ?name=`cfl-probe-my` is 204. So the delete takes the bare name, whatever the prefix. |
+| 13. Label on the live doc | POST on L | 200, same as a page. Removal 204. No difference. |
+| Label on the trashed page | POST on T; DELETE ?name= on T | Both 404 v1 shape, message `NotFoundException: No content found with id : <id> and status [current, draft]`. Fixture label-add-trashed-404.json. |
+| 14. Other | all | Comment create is 201 and carries `Location`; label add is 200 (not 201); label delete is 204; comment delete (v2) is 204. The comment `authorId` in the response is the account id as on pages. v1 errors have the `statusCode/data/message` shape, v2 the `errors[]` shape (as in 7b). No redirects, no `Set-Cookie` of note. |
+
+### What this means for cfl
+
+- Label names: validate before sending. Lowercase them (the server does, on add and delete, so `label add` and `remove` should print the lowercased name). Refuse empty names and names containing any of space, `! # & ( ) * , . : ; < > ? @ [ ] ^` with a clear message and zero requests; this beats the server, which splits a space into two labels silently (`two words` becomes `two` and `words`) and gives a vague 400 for the rest. Non-ASCII is fine. Percent-encode the name in the DELETE query.
+- Label already present or absent: add is idempotent but gives no signal, so cfl compares against `GET /pages/{id}/labels` (paged) first and prints `nothing to do: already labelled X` and sends nothing. A remove of an absent label is a 404 `No label found`, so the same pre-check gives `nothing to do: no label X`. Beware of the labels list `prefix`: a `my` label exists next to a `global` one; the plan only needs `global`, so cfl should say that `my:` labels are not handled (they are removed by bare name, which may remove the wrong one).
+- Batch: one POST accepts many labels but is atomic (one bad name fails all, naming only the first). Since cfl validates names up front, a single POST for all new labels is safe and is one write for `--apply` ("exactly one write"). The response lists the page's whole label set, so confirm from it. Remove has no batch form: one DELETE per label.
+- Comment bodies: the API takes storage; `wiki` and `atlas_doc_format` are converted, but cfl should keep local conversion. Follow `page create`: markdown by default (small strict subset), `--format raw` passthrough after a well-formedness check, since the server's own XML error is opaque (column of the `<xml>` wrapper). Refuse an empty body locally (server: 400 `Could not create content with type comment`). `comment add` takes `--body`/`--file` as the plan says; a `--format` flag is optional. Output: the new comment id plus its webui URL (`_links.webui` already includes `?focusedCommentId=`).
+- Live docs: comments and labels work exactly like on pages, no special handling or warning. Trashed pages: both comment and label writes give 404 without saying "trashed"; cfl can map a 404 on write to a GET of the page and say `page X is trashed` (the GET gives `status: trashed`), or let the 404 text through.
+- Neither writes change the page version, so cfl must not print a version for these commands, and `--expected-version` has no meaning here.
+- The `comment add` dry run reads the page (exists, current) and prints `would add comment (N chars) to PAGE`; no ids come back until `--apply`.
+
+### Fixtures saved
+
+All under testdata/confluence/. Ids: folder `100030`, space `100010`/`EX`, pages `100070` (P), `100071` (L), `100072` (T), comments `100073` to `100076`, label ids `100080` to `100088`, host `example.atlassian.net`, author the usual placeholder, titles `Example Page 40`/`41`, dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| comment-create.json | 201 of a storage comment | ids, title, host, author, space key |
+| comment-create-wiki.json | 201 of a `wiki` comment | same |
+| comment-create-live.json | 201 of a comment on a live doc | same |
+| comment-create-trashed-404.json | comment on a trashed page | id in the title |
+| comment-create-missing-404.json | comment on `999999999` | none needed |
+| comment-create-malformed-400.json | unclosed `<p>` | none needed |
+| comment-create-empty-400.json | empty body | none needed |
+| label-add.json | add one label | label id |
+| label-add-multi.json | add two more, list of 3 | label ids |
+| label-add-space-split.json | `two words` | label ids |
+| label-add-colon-400.json | `a:b` | page id |
+| label-add-empty-400.json | empty name | none needed |
+| label-remove-absent-404.json | DELETE of an absent label | none needed |
+| label-add-trashed-404.json | add on a trashed page | page id |
+| labels-after.json | GET v2 labels | label ids, host |
+
+Leak check (new fixtures and this section): grep for the real site host, the real account id, the real ids, the user name, the personal space key and the probe title prefix: no matches.
+
+### Open items
+
+- A comment on a blog post, a reply (`parentCommentId`), `attachmentId`/`customContentId` targets and whitespace-only bodies not probed.
+- Label name length limit and the maximum labels per page not probed.
+- Labels of other prefixes (`team`, `system`) not probed; `my` labels could not be removed with the prefix in the name.
+- Four labels were left on the trashed probe page `100070`.
+- Permission errors (403) on comment and label writes not probed.

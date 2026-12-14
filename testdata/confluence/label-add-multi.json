@@ -1,0 +1,25 @@
+{
+  "results": [
+    {
+      "prefix": "global",
+      "name": "cfl-probe-a",
+      "id": "100080",
+      "label": "cfl-probe-a"
+    },
+    {
+      "prefix": "global",
+      "name": "cfl-probe-m1",
+      "id": "100082",
+      "label": "cfl-probe-m1"
+    },
+    {
+      "prefix": "global",
+      "name": "cfl-probe-m2",
+      "id": "100083",
+      "label": "cfl-probe-m2"
+    }
+  ],
+  "start": 0,
+  "limit": 200,
+  "size": 3
+}

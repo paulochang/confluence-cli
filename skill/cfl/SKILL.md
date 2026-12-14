@@ -25,7 +25,7 @@ metadata:
 - `cfl api get PATH [--max-bytes 65536]` prints the response body of a GET as received. PATH is site-relative and starts `/wiki/` (a query is allowed; a URL, `..` or a backslash is a usage error, nothing sent). A body over `--max-bytes` (0 for all) is cut at a line boundary (`warning: body cut at N bytes`, `more: --max-bytes 0`). A 2xx answer that is not JSON is an error.
 - `cfl api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]` is SENT right away: `--dry-run` prints `would POST PATH (N bytes)` plus the compact body and sends nothing (`dry run: drop --dry-run to send` on stderr; with `--json` one line `dryRun,method,path,body`). `--body` is JSON text, `@FILE` or `-` for stdin and is checked as JSON first (usage error otherwise).
 - `cfl api search WORDS... [--method M] [--limit 20]` finds endpoints offline (`METHOD PATH summary`; no match exits 1); `cfl api describe METHOD PATH` shows parameters, body and any `cfl` command that wraps it. No credentials needed.
-- `cfl page create`, `cfl page update`, `cfl page move PAGE (--parent|--before|--after PAGE)` and `cfl page delete PAGE...` write (dry run unless `--apply`; delete only trashes, children move up); details in [references/writes.md](references/writes.md).
+- `cfl page create|update|move|delete`, `cfl comment add PAGE` and `cfl label add|remove PAGE LABEL...` write (dry run unless `--apply`; delete only trashes); details in [references/writes.md](references/writes.md).
 - `cfl version` prints the version, the same as `cfl --version`.
 
 ## Which format

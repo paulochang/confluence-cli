@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -22,6 +23,7 @@ var ctSubPages = map[string]bool{
 	"100001": true, "100003": true, "100005": true, "100007": true,
 	"100009": true, "100011": true, "100031": true,
 	"100061": true, "100065": true, "100004": true, // page move and delete
+	"100033": true, // live doc (label tests)
 }
 
 const ctUnknownAuthor = "557058:00000000-0000-0000-0000-000000000002"
@@ -95,11 +97,17 @@ func (f *ctFake) pageSub(t *testing.T, w http.ResponseWriter, r *http.Request, i
 			all = ctResults(t, "attachments-list.json")
 		}
 	case "labels":
-		if id == "100031" {
-			all = []json.RawMessage{ // MADE UP, after the v2 label schema (probe saw none)
-				ctRaw(`{"id":"100051","name":"example-label","prefix":"global"}`),
-				ctRaw(`{"id":"100052","name":"second-label","prefix":"global"}`),
-			}
+		f.mu.Lock()
+		names := f.labels[id]
+		f.mu.Unlock()
+		for i, n := range names { // MADE UP, after the v2 label schema (probe saw them in order of id)
+			all = append(all, ctRaw(fmt.Sprintf(`{"id":"%d","name":%q,"prefix":"global"}`, 100051+i, n)))
+		}
+		if id == "100033" { // a personal label with the name of a global one: DELETE ?name= could hit either
+			all = append(all, ctRaw(`{"id":"100097","name":"shared","prefix":"my"}`))
+		}
+		if id == "100061" { // a personal label next to the global ones: it must not count as present
+			all = append(all, ctRaw(`{"id":"100098","name":"mine-only","prefix":"my"}`))
 		}
 	default:
 		t.Errorf("unexpected page sub-resource %s", r.URL.RequestURI())
@@ -210,4 +218,108 @@ func (f *ctFake) pagesByID(t *testing.T, w http.ResponseWriter, r *http.Request)
 	}
 	b, _ := json.Marshal(map[string]any{"results": res, "_links": map[string]string{}})
 	w.Write(b)
+}
+
+// createComment serves POST /wiki/api/v2/footer-comments: the real 201, or under
+// opts.commentErr one of the real refusals.
+func (f *ctFake) createComment(t *testing.T, w http.ResponseWriter, body []byte) {
+	refusals := map[string]struct {
+		status  int
+		fixture string
+	}{
+		"trashed":   {404, "comment-create-trashed-404.json"},
+		"missing":   {404, "comment-create-missing-404.json"},
+		"malformed": {400, "comment-create-malformed-400.json"},
+		"empty":     {400, "comment-create-empty-400.json"},
+	}
+	if e, ok := refusals[f.opts.commentErr]; ok {
+		w.WriteHeader(e.status)
+		w.Write(ctFixture(t, e.fixture))
+		return
+	}
+	// the answer names the page it was asked for: pageId and the webui path of the
+	// fixture (page 100070) are rewritten to the requested pageId
+	var in struct {
+		PageID string `json:"pageId"`
+	}
+	if err := json.Unmarshal(body, &in); err != nil || in.PageID == "" {
+		t.Errorf("footer-comments POST body %q: %v", body, err)
+	}
+	w.WriteHeader(201)
+	w.Write(bytes.ReplaceAll(ctFixture(t, "comment-create.json"), []byte("100070"), []byte(in.PageID)))
+}
+
+// labelWrite serves POST (body: [{"prefix","name"}]) and DELETE ?name= on
+// /wiki/rest/api/content/{id}/label with the real answers, keeping the labels of
+// each page so a later GET shows them.
+func (f *ctFake) labelWrite(t *testing.T, w http.ResponseWriter, r *http.Request, body []byte) {
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/wiki/rest/api/content/"), "/label")
+	refusals := map[string]struct {
+		status  int
+		fixture string
+	}{
+		"colon":   {400, "label-add-colon-400.json"},
+		"empty":   {400, "label-add-empty-400.json"},
+		"trashed": {404, "label-add-trashed-404.json"},
+	}
+	if r.Method == "POST" {
+		if e, ok := refusals[f.opts.labelErr]; ok {
+			w.WriteHeader(e.status)
+			w.Write(ctFixture(t, e.fixture))
+			return
+		}
+		var in []struct{ Prefix, Name string }
+		if err := json.Unmarshal(body, &in); err != nil {
+			t.Errorf("label POST body %q: %v", body, err)
+		}
+		f.mu.Lock()
+		for _, l := range in {
+			if l.Prefix != "global" {
+				t.Errorf("label prefix %q, want global", l.Prefix)
+			}
+			if !ctHasString(f.labels[id], l.Name) {
+				f.labels[id] = append(f.labels[id], l.Name)
+			}
+		}
+		names := f.labels[id]
+		f.mu.Unlock()
+		var res []map[string]string
+		for i, n := range names {
+			res = append(res, map[string]string{"prefix": "global", "name": n, "id": fmt.Sprint(100051 + i), "label": n})
+		}
+		b, _ := json.Marshal(map[string]any{"results": res, "start": 0, "limit": 200, "size": len(res)})
+		w.Write(b)
+		return
+	}
+	name := r.URL.Query().Get("name")
+	if name != "" && name == f.opts.labelDeleteFails {
+		w.WriteHeader(500)
+		w.Write([]byte(`{"message":"boom"}`))
+		return
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.opts.labelRace {
+		w.WriteHeader(404)
+		w.Write(ctFixture(t, "label-remove-absent-404.json"))
+		return
+	}
+	for i, n := range f.labels[id] {
+		if n == name {
+			f.labels[id] = append(append([]string{}, f.labels[id][:i]...), f.labels[id][i+1:]...)
+			w.WriteHeader(204)
+			return
+		}
+	}
+	w.WriteHeader(404)
+	w.Write(ctFixture(t, "label-remove-absent-404.json"))
+}
+
+func ctHasString(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
 }

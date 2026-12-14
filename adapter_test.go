@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -83,7 +84,7 @@ var (
 func ctHelpBudget(path []string) int {
 	switch len(path) {
 	case 0:
-		return 1600 // 7b: page move and page delete added two lines
+		return 1700 // 7c: comment add and label add|remove added 86 bytes over 1600
 	case 1:
 		return 800
 	}
@@ -208,6 +209,17 @@ func ctLeafList() []ctLeaf {
 			CapArgs: []string{"--limit", "1"},
 		},
 		{
+			Path:      []string{"comment", "add"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("comment add") },
+			MinArgs:   1,
+			MaxArgs:   1,
+			Args:      []string{"100061"},
+			WriteArgs: []string{"--body", "A **bold** remark"},
+			Kind:      "write",
+			JSON:      true,
+			Golden:    true,
+		},
+		{
 			Path:    []string{"attachment", "list"},
 			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("attachment list") },
 			MinArgs: 1,
@@ -241,6 +253,26 @@ func ctLeafList() []ctLeaf {
 			JSON:    true,
 			Golden:  true,
 			CapArgs: []string{"--limit", "1"},
+		},
+		{
+			Path:    []string{"label", "add"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("label add") },
+			MinArgs: 2,
+			MaxArgs: -1,
+			Args:    []string{"100061", "New-Label"}, // the fake's page 100061 has two labels
+			Kind:    "write",
+			JSON:    true,
+			Golden:  true,
+		},
+		{
+			Path:    []string{"label", "remove"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("label remove") },
+			MinArgs: 2,
+			MaxArgs: -1,
+			Args:    []string{"100061", "example-label"},
+			Kind:    "write",
+			JSON:    true,
+			Golden:  true,
 		},
 		{
 			Path:    []string{"api", "search"},
@@ -393,6 +425,16 @@ type ctOpts struct {
 	// with the 404 of a trashed page and shows the page as trashed from then on.
 	moveErr    string
 	deleteRace bool
+
+	// comment add and labels: commentErr makes POST footer-comments answer a real
+	// refusal (trashed, malformed, empty); labelErr does the same for POST label
+	// (colon, empty, trashed); labelDeleteFails makes DELETE label of that name
+	// answer 500; labelRace makes it answer the 404 of an absent label although the
+	// read showed it (a race).
+	commentErr       string
+	labelErr         string
+	labelDeleteFails string
+	labelRace        bool
 }
 
 const ctGoodToken = "good-token-1234"
@@ -444,12 +486,13 @@ type ctFake struct {
 	bodies       []string // "POST /path body" of every request that had a body
 	mu           sync.Mutex
 	raced        bool
-	gone         map[string]bool // deleteRace: pages that read as trashed now
+	gone         map[string]bool     // deleteRace: pages that read as trashed now
+	labels       map[string][]string // page id -> global label names, changed by POST and DELETE label
 }
 
 func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 	t.Helper()
-	f := &ctFake{opts: opts, gone: map[string]bool{}}
+	f := &ctFake{opts: opts, gone: map[string]bool{}, labels: ctSeedLabels()}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.work.Add(1)
 		body, _ := io.ReadAll(r.Body)
@@ -513,6 +556,10 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			}
 			w.WriteHeader(404)
 			w.Write(ctFixture(t, "error-404-v2.json"))
+		case r.Method == "POST" && r.URL.Path == "/wiki/api/v2/footer-comments":
+			f.createComment(t, w, body)
+		case strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.HasSuffix(r.URL.Path, "/label") && (r.Method == "POST" || r.Method == "DELETE"):
+			f.labelWrite(t, w, r, body)
 		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":
 			f.search(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":
@@ -607,6 +654,22 @@ var ctPageFixtures = map[string]string{
 	"100032": "page-trashed.json", "100033": "page-live-get.json", // trashed page; live doc at version 1
 	// the 7b probe: a page under page 100060 (space 100010), a page under folder 100030
 	"100061": "page-after-move.json", "100065": "page-child-after-parent-trash.json",
+}
+
+// ctSeedLabels is the labels the fake's pages start with (MADE UP): 100031 and
+// 100061 two labels, 100007 thirty (more than one page of the list), 100033 shared and plain.
+func ctSeedLabels() map[string][]string {
+	many := make([]string, 30)
+	for i := range many {
+		many[i] = fmt.Sprintf("lab%02d", i+1)
+	}
+	return map[string][]string{
+		"100031": {"example-label", "second-label"},
+		"100061": {"example-label", "second-label"},
+		"100007": many,
+		"100033": {"shared", "plain"},
+		"100005": {"ä"},
+	}
 }
 
 func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id string) {
