@@ -1,0 +1,7 @@
+$ cfl space list --type global
+# exit 0
+# stdout
+key	id	name	type	homepage
+EX	100004	Example Space	global	100003
+ZZ	100099	Last Space	global	100098
+# stderr

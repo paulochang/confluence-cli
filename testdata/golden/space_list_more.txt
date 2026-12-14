@@ -1,0 +1,7 @@
+$ cfl space list --limit 1
+# exit 0
+# stdout
+key	id	name	type	homepage
+~557058000000000000000000	100002	Example Space	personal	100001
+# stderr
+more: --limit 0

@@ -86,8 +86,9 @@ func TestListLimitSemantics(t *testing.T) {
 		"above, exact end":                     {40, 40, []string{"40"}, 40, false},
 		"above 250 is split":                   {700, 300, []string{"250", "50"}, 300, true},
 		"above total":                          {30, 100, []string{"100"}, 30, false},
-		"zero: all, API default size":          {60, 0, []string{"", "", ""}, 60, false},
-		"zero on empty":                        {0, 0, []string{""}, 0, false},
+		"zero: all, 250 per request":           {600, 0, []string{"250", "250", "250"}, 600, false},
+		"zero: all, fits one request":          {60, 0, []string{"250"}, 60, false},
+		"zero on empty":                        {0, 0, []string{"250"}, 0, false},
 		"equal to page size, exactly one page": {25, 25, []string{""}, 25, false},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -271,7 +272,7 @@ func TestListWithProbeFixtures(t *testing.T) {
 				t.Errorf("id not a string: %s", p.Results[0])
 			}
 			q, _ := url.ParseQuery(log.reqs[1].Query)
-			if q.Get("cursor") != "Y3Vyc29yLTE=" || q.Get("limit") != "2" && q.Get("limit") != "" {
+			if q.Get("cursor") != "Y3Vyc29yLTE=" || q.Get("limit") != "250" {
 				t.Errorf("second query %v", q)
 			}
 		})

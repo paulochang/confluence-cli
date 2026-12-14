@@ -1,0 +1,8 @@
+$ cfl space list
+# exit 0
+# stdout
+key	id	name	type	homepage
+~557058000000000000000000	100002	Example Space	personal	100001
+EX	100004	Example Space	global	100003
+ZZ	100099	Last Space	global	100098
+# stderr

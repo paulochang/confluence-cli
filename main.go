@@ -1,7 +1,7 @@
-// Command cfl is a command-line client for Confluence Cloud. This scaffold has
-// no Confluence commands yet; it follows the conventions the contract tests
-// pin: help to stdout with exit 0, usage errors to stderr with exit 2, strict
-// parsing, -h anywhere, --version, an Environment line and no prompts.
+// Command cfl is a command-line client for Confluence Cloud. It follows the
+// conventions the contract tests pin: help to stdout with exit 0, usage
+// errors to stderr with exit 2, strict parsing, -h anywhere, --version, an
+// Environment line and no prompts.
 package main
 
 import (
@@ -11,7 +11,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"sort"
 	"strings"
+
+	"github.com/paulochang/confluence-cli/internal/client"
+	"github.com/paulochang/confluence-cli/internal/config"
 )
 
 //go:embed VERSION
@@ -27,9 +31,12 @@ const rootHelp = `cfl: read Confluence Cloud from the command line.
 usage: cfl COMMAND [flags]; cfl COMMAND -h shows a command's flags.
 
 Commands:
+  space list [--type global|personal] [--limit 25] [--json]
   version   print the version
 
-Environment: none
+Environment: CONFLUENCE_URL CONFLUENCE_EMAIL CONFLUENCE_TOKEN CFL_CONFIG
+The CONFLUENCE_* values are used only when no keychain login is saved.
+CFL_CONFIG is the config file, default ~/.config/cfl/config.json.
 `
 
 // usageError is a mistyped command line: exit 2, hint to the right -h.
@@ -39,6 +46,7 @@ func (e usageError) Error() string { return e.msg + " (see: " + e.hint + ")" }
 
 // leafDef is one runnable command.
 type leafDef struct {
+	short   string // one line, shown in the group's help
 	help    string // usage line and trailer lines, flags are added from the FlagSet
 	flags   func(fs *flag.FlagSet, o *options)
 	minArgs int
@@ -46,13 +54,41 @@ type leafDef struct {
 	run     func(c *ctx, o *options, args []string) error
 }
 
-// options holds the parsed flags of a leaf. No leaf has flags yet.
-type options struct{}
+// options holds the parsed flags of a leaf.
+type options struct {
+	json  bool
+	limit int
+	typ   string
+}
 
-type ctx struct{ out, err io.Writer }
+// ctx is one command's world: where it prints and, built on first use, its
+// API client. Usage errors never reach api(), so they do no work.
+type ctx struct {
+	out, err io.Writer
 
+	cl    *client.Client
+	clErr error
+	built bool
+}
+
+// api loads the configuration and builds the client once per command.
+func (c *ctx) api() (*client.Client, error) {
+	if !c.built {
+		c.built = true
+		cfg, err := config.Load()
+		if err != nil {
+			c.clErr = err
+		} else {
+			c.cl, c.clErr = client.New(cfg, client.Options{})
+		}
+	}
+	return c.cl, c.clErr
+}
+
+// leaves are keyed by the full command path ("space list").
 var leaves = map[string]leafDef{
 	"version": {
+		short:   "print the version",
 		help:    "usage: cfl version\nPrint the version, the same as cfl --version.\n",
 		flags:   func(fs *flag.FlagSet, o *options) {},
 		maxArgs: 0,
@@ -61,11 +97,35 @@ var leaves = map[string]leafDef{
 			return nil
 		},
 	},
+	"space list": spaceListLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
 var trailers = map[string]string{
-	"version": "Environment: none\n",
+	"version":    "Environment: none\n",
+	"space list": spaceListTrailer,
+}
+
+// groupChildren lists the subcommand names of a group, sorted.
+func groupChildren(group string) []string {
+	var out []string
+	for k := range leaves {
+		if rest, ok := strings.CutPrefix(k, group+" "); ok {
+			out = append(out, rest)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// groupHelp is the help of a command group.
+func groupHelp(group string) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "usage: cfl %s COMMAND [flags]; cfl %s COMMAND -h shows a command's flags.\n\nCommands:\n", group, group)
+	for _, name := range groupChildren(group) {
+		fmt.Fprintf(&b, "  %-8s %s\n", name, leaves[group+" "+name].short)
+	}
+	return b.String()
 }
 
 func printVersion(c *ctx) {
@@ -78,7 +138,7 @@ func main() {
 
 // run executes one command line and returns the exit code.
 func run(args []string, stdout, stderr io.Writer) int {
-	err := dispatch(&ctx{stdout, stderr}, args)
+	err := dispatch(&ctx{out: stdout, err: stderr}, args)
 	var ue usageError
 	switch {
 	case err == nil:
@@ -115,9 +175,13 @@ func dispatch(c *ctx, args []string) error {
 		fmt.Fprint(c.err, rootHelp)
 		return errUsageShown
 	}
-	name := args[0]
+	name, rest := args[0], args[1:]
+	if len(args) >= 2 {
+		if _, ok := leaves[args[0]+" "+args[1]]; ok {
+			name, rest = args[0]+" "+args[1], args[2:]
+		}
+	}
 	if def, ok := leaves[name]; ok {
-		rest := args[1:]
 		if wantsHelp(rest) {
 			fmt.Fprint(c.out, leafHelp(name, def))
 			return nil
@@ -134,6 +198,17 @@ func dispatch(c *ctx, args []string) error {
 			return usageError{fmt.Sprintf("%s takes %s, got %d", name, arity(def), len(pos)), "cfl " + name + " -h"}
 		}
 		return def.run(c, &o, pos)
+	}
+	if len(groupChildren(name)) > 0 {
+		switch {
+		case len(rest) == 0:
+			fmt.Fprint(c.err, groupHelp(name))
+			return errUsageShown
+		case wantsHelp(rest) || rest[0] == "help":
+			fmt.Fprint(c.out, groupHelp(name))
+			return nil
+		}
+		return usageError{fmt.Sprintf("unknown command %q", name+" "+rest[0]), "cfl " + name + " -h"}
 	}
 	if wantsHelp(args) {
 		fmt.Fprint(c.out, rootHelp)

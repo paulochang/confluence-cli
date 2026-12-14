@@ -1,10 +1,16 @@
 # cfl
 
-A Confluence Cloud command-line client, written for agents first and humans second. Plain text output by default (JSON output comes with the data commands), full `--help` at every level, exit codes 0 (ok), 1 (failure), 2 (usage error).
+A Confluence Cloud command-line client, written for agents first and humans second. Plain text (TSV) output by default, `--json` on data commands, full `--help` at every level, exit codes 0 (ok), 1 (failure), 2 (usage error).
 
 ## Status
 
-Scaffold. The only commands are `cfl version` and `cfl --version`. The Confluence commands are planned in [docs/plan.md](docs/plan.md); the architecture decisions are in [docs/ADR.md](docs/ADR.md). The agent skill in `skill/cfl` is a placeholder.
+Early. The commands are `cfl space list` (read-only: key, id, name, type, homepage; `--type`, `--limit`, `--json`), `cfl version` and `cfl --version`. The rest are planned in [docs/plan.md](docs/plan.md); the architecture decisions are in [docs/ADR.md](docs/ADR.md). The agent skill in `skill/cfl` is a placeholder.
+
+## Configuration
+
+Set `CONFLUENCE_URL` (the site, like `https://example.atlassian.net`; a trailing `/wiki` is accepted), `CONFLUENCE_EMAIL` and `CONFLUENCE_TOKEN` (an Atlassian API token) in the environment. `CFL_CONFIG` overrides the config file path (`~/.config/cfl/config.json`). A keychain login, once `cfl login` exists, takes precedence over the environment. Credentials are never taken from arguments or a dotenv file.
+
+    cfl space list --limit 5
 
 ## Install
 

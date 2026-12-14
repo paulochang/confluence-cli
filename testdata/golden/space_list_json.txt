@@ -1,0 +1,5 @@
+$ cfl space list --json
+# exit 0
+# stdout
+[{"homepageId":"100001","id":"100002","key":"~557058000000000000000000","name":"Example Space","status":"current","type":"personal"},{"homepageId":"100003","id":"100004","key":"EX","name":"Example Space","status":"current","type":"global"},{"homepageId":"100098","id":"100099","key":"ZZ","name":"Last Space","status":"current","type":"global"}]
+# stderr

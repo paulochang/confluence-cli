@@ -37,8 +37,9 @@ type Page struct {
 //   - 0 < limit < pageSize sends limit=N; limit > pageSize sends the explicit
 //     larger value, at most MaxPageSize per request, and follows the cursor
 //     until limit items are collected;
-//   - limit == 0 means everything: no `limit` parameter, follow the cursor to
-//     the end, at most MaxRequests requests (then More is true).
+//   - limit == 0 means everything: limit=250 (the API maximum) on every
+//     request, follow the cursor to the end, at most MaxRequests requests
+//     (then More is true).
 //
 // From _links.next ONLY the `cursor` value is used. The next request goes to
 // the configured origin, our own path and the original query plus that
@@ -60,10 +61,10 @@ func (c *Client) List(path string, query url.Values, limit, pageSize int) (*Page
 		}
 		q.Del("limit")
 		q.Del("cursor")
-		if limit > 0 {
-			if want := min(limit-len(pg.Results), MaxPageSize); want != pageSize {
-				q.Set("limit", fmt.Sprint(want))
-			}
+		if limit == 0 {
+			q.Set("limit", fmt.Sprint(MaxPageSize))
+		} else if want := min(limit-len(pg.Results), MaxPageSize); want != pageSize {
+			q.Set("limit", fmt.Sprint(want))
 		}
 		if cursor != "" {
 			q.Set("cursor", cursor)

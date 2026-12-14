@@ -1,0 +1,6 @@
+$ cfl space list --type personal --json
+# exit 0
+# stdout
+[]
+# stderr
+no results

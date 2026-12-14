@@ -1,4 +1,4 @@
-package main // ADAPT: the package name of the CLI's main package (the tests run in-process, in that package)
+package main
 
 // Copy as adapter_test.go. This is the only contract-test file a tool edits.
 // Everything the other templates need to know about the CLI is here. Each
@@ -8,10 +8,27 @@ package main // ADAPT: the package name of the CLI's main package (the tests run
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
+	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+
+	"github.com/paulochang/confluence-cli/internal/config"
 )
+
+// TestMain keeps every test away from the real macOS keychain.
+func TestMain(m *testing.M) {
+	config.Keychain = nil
+	os.Exit(m.Run())
+}
 
 // Where things live, relative to the directory the tests run in (the package
 // directory).
@@ -73,9 +90,9 @@ func ctHelpBudget(path []string) int {
 	return 900
 }
 
-// ctLeafList describes every runnable leaf command. ADAPT: one entry per
-// leaf; keep it in step with the dispatcher (the drift test fails when a
-// leaf is missing from here or from the root help).
+// ctLeafList describes every runnable leaf command. Keep it in step with the
+// dispatcher (the drift test fails when a leaf is missing from here or from
+// the root help).
 func ctLeafList() []ctLeaf {
 	return []ctLeaf{
 		{
@@ -84,6 +101,16 @@ func ctLeafList() []ctLeaf {
 			MaxArgs: 0,
 			Kind:    "other",
 			Golden:  true,
+		},
+		{
+			Path:      []string{"space", "list"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("space list") },
+			MaxArgs:   0,
+			Kind:      "list",
+			JSON:      true,
+			Golden:    true,
+			CapArgs:   []string{"--limit", "1"},
+			EmptyArgs: []string{"--type", "personal"}, // the default fake sees no personal spaces (see ctRunCLI)
 		},
 	}
 }
@@ -106,31 +133,142 @@ func ctSampleValue(leaf ctLeaf, flagName string) string {
 	return "x"
 }
 
-// ctRunCLI runs the CLI in-process with args and reports what it printed, its
-// exit code, and how much work it did. Each call starts from the same fake
-// state, so one call never leaks into the next.
+// ctRunCLI runs the CLI in-process against the counting fake (ctFake) with a
+// valid token. Each call starts from a fresh fake, so one call never leaks into
+// the next.
 //
-// ADAPT: set up the fake and call the CLI's entry point.
-//   - API client: start an httptest server, point the base URL and a token at
-//     it via t.Setenv, and count requests in Work (and non-GET requests in
-//     Writes). A request the test did not expect is a failure of "no work".
-//   - File reader: count the opens of the input in Work (a seam in the code
-//     that opens it); Writes counts files written.
+// The default fake models an account with no personal space visible: a call
+// that asks for "personal" gets an empty list (the EmptyArgs of space list).
+// Use ctRunFull for a fake that has one.
 func ctRunCLI(t *testing.T, args ...string) ctResult {
 	t.Helper()
-	// ADAPT: the scaffold has no input to count, so Work and Writes stay 0
-	// (nothing in it reads a file, the network or the keychain). The next
-	// commit replaces this with a counting httptest server: set the base URL
-	// and a token with t.Setenv, count requests in Work and non-GET requests
-	// in Writes.
-	var out, errb bytes.Buffer
-	code := run(args, &out, &errb)
-	return ctResult{Stdout: out.String(), Stderr: errb.String(), Code: code}
+	noPersonal := false
+	for _, a := range args {
+		noPersonal = noPersonal || a == "personal"
+	}
+	return ctRunFull(t, ctOpts{noPersonal: noPersonal}, ctGoodToken, args...)
 }
 
-// ctEnvVars lists the environment variables the code reads.
-// ADAPT: the directories to scan (the CLI package and any config or client
-// packages), and extra reader function names beside Getenv and LookupEnv.
+// ctLastRequests is "METHOD /path?query" of every request the last ctRunCLI or
+// ctRunFull made, for tests that assert what was sent.
+var ctLastRequests []string
+
+// ctOpts shapes the fake.
+type ctOpts struct{ noPersonal bool }
+
+const ctGoodToken = "good-token-1234"
+
+// ctRunFull is ctRunCLI with fake options and a chosen CONFLUENCE_TOKEN. The CLI reaches
+// the fake only through its own configuration (CONFLUENCE_* with no keychain
+// login, CFL_CONFIG pointing at a file that does not exist); the keychain is
+// nil (TestMain), so neither the real keychain nor the user's config is read.
+func ctRunFull(t *testing.T, opts ctOpts, token string, args ...string) ctResult {
+	t.Helper()
+	f := newCtFake(t, opts)
+	t.Setenv("CFL_CONFIG", filepath.Join(t.TempDir(), "none.json"))
+	t.Setenv("CONFLUENCE_URL", f.srv.URL)
+	t.Setenv("CONFLUENCE_EMAIL", "ann@example.com")
+	t.Setenv("CONFLUENCE_TOKEN", token)
+	var out, errb bytes.Buffer
+	code := run(args, &out, &errb)
+	f.mu.Lock()
+	ctLastRequests = append([]string(nil), f.reqs...)
+	f.mu.Unlock()
+	return ctResult{Stdout: out.String(), Stderr: errb.String(), Code: code,
+		Work: int(f.work.Load()), Writes: int(f.writes.Load())}
+}
+
+// ctFake is a counting Confluence fake serving the sanitised probe fixtures in
+// testdata/confluence. Work counts requests, Writes the non-GET ones. A request
+// it does not expect fails the test.
+type ctFake struct {
+	srv          *httptest.Server
+	work, writes atomic.Int64
+	opts         ctOpts
+	reqs         []string // "GET /path?query" of every request, for tests that assert them
+	mu           sync.Mutex
+}
+
+func newCtFake(t *testing.T, opts ctOpts) *ctFake {
+	t.Helper()
+	f := &ctFake{opts: opts}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.work.Add(1)
+		f.mu.Lock()
+		f.reqs = append(f.reqs, r.Method+" "+r.URL.RequestURI())
+		f.mu.Unlock()
+		if r.Method != "GET" {
+			f.writes.Add(1)
+		}
+		io.Copy(io.Discard, r.Body)
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.URL.Path == "/_edge/tenant_info":
+			w.WriteHeader(404) // no gateway route in the fake
+		case !strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") || !ctAuthOK(r):
+			w.WriteHeader(403) // what Confluence answers to any bad credential (probe 2026-12-14)
+			w.Write(ctFixture(t, "error-403-cannot-access.json"))
+		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces":
+			f.spaces(t, w, r)
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.String())
+			w.WriteHeader(404)
+			w.Write(ctFixture(t, "error-404-v2.json"))
+		}
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func ctAuthOK(r *http.Request) bool {
+	user, pass, ok := r.BasicAuth()
+	return ok && user == "ann@example.com" && pass == ctGoodToken
+}
+
+func ctFixture(t *testing.T, name string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join("testdata", "confluence", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// spaces serves GET /wiki/api/v2/spaces. Without a filter the first page is
+// the probe's real response (2 spaces, relative _links.next with a cursor); the
+// page behind that cursor is made up (one more space, no next). With ?type= the
+// fake returns the matching spaces of those three in one page.
+func (f *ctFake) spaces(t *testing.T, w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	if q.Get("sort") != "key" {
+		t.Errorf("space list sent sort=%q, want key", q.Get("sort"))
+	}
+	var real struct {
+		Results []json.RawMessage `json:"results"`
+	}
+	json.Unmarshal(ctFixture(t, "spaces-list.json"), &real)
+	last := json.RawMessage(`{"id":"100099","key":"ZZ","name":"Last Space","type":"global","status":"current","homepageId":"100098"}`)
+	switch {
+	case q.Get("cursor") != "":
+		w.Write([]byte(`{"results":[` + string(last) + `],"_links":{"base":"https://example.atlassian.net/wiki"}}`))
+	case q.Get("type") != "":
+		var kept []json.RawMessage
+		for _, raw := range append(real.Results, last) {
+			var s struct{ Type string }
+			json.Unmarshal(raw, &s)
+			if s.Type == q.Get("type") && !(f.opts.noPersonal && s.Type == "personal") {
+				kept = append(kept, raw)
+			}
+		}
+		b, _ := json.Marshal(map[string]any{"results": append([]json.RawMessage{}, kept...), "_links": map[string]string{}})
+		w.Write(b)
+	default:
+		w.Write(ctFixture(t, "spaces-list.json"))
+	}
+}
+
+// ctEnvVars lists the environment variables the code reads: in the CLI
+// package, and in internal/config through its envValue helper.
 func ctEnvVars(t *testing.T) []string {
-	return ctEnvVarsInSource(t, []string{"."})
+	return ctEnvVarsInSource(t, []string{".", "internal/config", "internal/client"}, "envValue")
 }
