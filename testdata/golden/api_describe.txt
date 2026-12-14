@@ -1,0 +1,23 @@
+$ cfl api describe GET /wiki/api/v2/spaces
+# exit 0
+# stdout
+GET /wiki/api/v2/spaces
+summary: Get spaces
+operationId: getSpaces
+tags: Space
+spec: v2 2.0.0 (downloaded 2026-12-14)
+wrapped by: cfl space list (prefer it to the raw endpoint)
+parameters (in, name, required, type):
+query	ids	no	array of integer
+query	keys	no	array of string
+query	type	no	string
+query	status	no	string
+query	labels	no	array of string
+query	favorited-by	no	string
+query	not-favorited-by	no	string
+query	sort	no	SpaceSortOrder
+query	description-format	no	SpaceDescriptionBodyRepresentation
+query	include-icon	no	boolean
+query	cursor	no	string
+query	limit	no	integer
+# stderr

@@ -1,0 +1,6 @@
+$ cfl api post /wiki/api/v2/pages --dry-run
+# exit 0
+# stdout
+would POST /wiki/api/v2/pages
+# stderr
+dry run: drop --dry-run to send

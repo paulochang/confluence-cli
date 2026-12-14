@@ -1,13 +1,13 @@
 ---
 name: cfl
-description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Placeholder: only reading and attachment download exist so far (page find, recent, view, children, ancestors; space list; comment, attachment and label list; attachment download)."
+description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Placeholder: reading, attachment download and the raw api passthrough only."
 metadata:
   version: "0.1.0"
 ---
 
 # cfl
 
-`cfl` is a Confluence Cloud command-line client for agents. This skill is a placeholder until the skill step of docs/plan.md: only reading and attachment download work yet: page search and viewing, the page tree, spaces, comments, attachments and labels.
+`cfl` is a Confluence Cloud command-line client for agents. This skill is a placeholder until the skill step of docs/plan.md.
 
 ## Commands
 
@@ -22,6 +22,9 @@ metadata:
 - `cfl attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force]` saves files (the only command that writes local files; it changes nothing in Confluence). ID is `att123` or `123`; `--name` is a case-insensitive glob on the title. Everything is planned first: a missing `--dir`, an existing file (without `--force`), duplicate or unsafe names, an unknown id: one `error:` line each, nothing written, exit 1. `--dry-run` prints `would save ID NAME (N bytes) to PATH` per file and downloads nothing. Output `saved ID NAME (N bytes) to PATH`; a file whose size differs from the announced one is not kept. One failed file does not stop the others (exit 1). `--json` fields `id,title,size,pageId,path,dryRun,overwrite`.
 - `cfl label list PAGE [--limit 25]` lists labels: columns `name prefix id`, `--json` fields `id,name,prefix`.
 - Every PAGE above is an id, a page URL on the configured site, or `KEY:Title`; one PAGE per call. A page that does not exist or is not visible exits 1 with `page ID not found or not visible to this account`.
+- `cfl api get PATH [--max-bytes 65536]` prints the response body of a GET as received. PATH is site-relative and starts `/wiki/` (a query string is allowed; a URL, `..`, `%2e`, `%2f` or a backslash is a usage error, exit 2, nothing sent). A body over `--max-bytes` (0 for all) is cut at a line boundary: `warning: body cut at N bytes` and `more: --max-bytes 0`. A 2xx answer that is not JSON is an error.
+- `cfl api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]` is SENT right away: `--dry-run` prints `would POST PATH (N bytes)` plus the compact body and sends nothing (`dry run: drop --dry-run to send` on stderr; with `--json` one line `dryRun,method,path,body`). `--body` is JSON text, `@FILE` or `-` for stdin and is checked as JSON first (usage error otherwise). The answer body is printed; an empty one prints `{"method":..,"path":..,"ok":true}`.
+- `cfl api search WORDS... [--method M] [--limit 20]` finds endpoints offline (`METHOD PATH summary`; no match exits 1); `cfl api describe METHOD PATH` shows parameters, body and any `cfl` command that wraps it. Neither needs credentials.
 - `cfl version` prints the version, the same as `cfl --version`.
 
 Output is TSV with one header row. Status goes to stderr: `more: --limit 0` when the list was capped, `no results` when empty. Do not add `2>&1` or `2>/dev/null`.

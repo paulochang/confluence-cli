@@ -240,9 +240,6 @@ func checkPath(p string) error {
 // Do sends a JSON request to the configured site (or its resolved gateway).
 // path is site-relative and starts /wiki/; body and out may be nil.
 func (c *Client) Do(method, path string, query url.Values, body, out any) error {
-	if err := checkPath(path); err != nil {
-		return err
-	}
 	var payload []byte
 	if body != nil {
 		b, err := json.Marshal(body)
@@ -251,10 +248,19 @@ func (c *Client) Do(method, path string, query url.Values, body, out any) error 
 		}
 		payload = b
 	}
+	return c.doBytes(method, path, query.Encode(), payload, out)
+}
+
+// doBytes is Do with the body and the query already encoded. It checks the
+// path, then runs the request through the route resolution.
+func (c *Client) doBytes(method, path, rawQuery string, payload []byte, out any) error {
+	if err := checkPath(path); err != nil {
+		return err
+	}
 	attempt := func() error {
 		u := c.BaseURL + path
-		if len(query) > 0 {
-			u += "?" + query.Encode()
+		if rawQuery != "" {
+			u += "?" + rawQuery
 		}
 		var rdr io.Reader
 		if payload != nil {
@@ -369,6 +375,10 @@ func (c *Client) send(req *http.Request, out any) error {
 	}
 	if resp.StatusCode >= 300 {
 		return c.responseError(req, resp, data)
+	}
+	if raw, ok := out.(*Raw); ok { // keep the bytes as received; they are still checked as JSON below
+		raw.Body = data
+		out = nil
 	}
 	var bad bool
 	switch {

@@ -1,0 +1,25 @@
+$ cfl api search attachments
+# exit 0
+# stdout
+GET	/wiki/api/v2/attachments	Get attachments
+GET	/wiki/api/v2/attachments/{attachment-id}/properties	Get content properties for attachment
+POST	/wiki/api/v2/attachments/{attachment-id}/properties	Create content property for attachment
+DELETE	/wiki/api/v2/attachments/{attachment-id}/properties/{property-id}	Delete content property for attachment by id
+GET	/wiki/api/v2/attachments/{attachment-id}/properties/{property-id}	Get content property for attachment by id
+PUT	/wiki/api/v2/attachments/{attachment-id}/properties/{property-id}	Update content property for attachment by id
+GET	/wiki/api/v2/attachments/{attachment-id}/versions/{version-number}	Get version details for attachment version
+DELETE	/wiki/api/v2/attachments/{id}	Delete attachment
+GET	/wiki/api/v2/attachments/{id}	Get attachment by id
+GET	/wiki/api/v2/attachments/{id}/footer-comments	Get attachment comments
+GET	/wiki/api/v2/attachments/{id}/labels	Get labels for attachment
+GET	/wiki/api/v2/attachments/{id}/operations	Get permitted operations for attachment
+GET	/wiki/api/v2/attachments/{id}/thumbnail/download	Download attachment thumbnail by id
+GET	/wiki/api/v2/attachments/{id}/versions	Get attachment versions
+GET	/wiki/api/v2/blogposts/{id}/attachments	Get attachments for blog post
+GET	/wiki/api/v2/custom-content/{id}/attachments	Get attachments for custom content
+GET	/wiki/api/v2/labels/{id}/attachments	Get attachments for label
+GET	/wiki/api/v2/pages/{id}/attachments	Get attachments for page
+POST	/wiki/rest/api/content/{id}/child/attachment	Create attachment
+PUT	/wiki/rest/api/content/{id}/child/attachment	Create or update attachment
+# stderr
+more: --limit 0

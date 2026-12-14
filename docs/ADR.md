@@ -6,7 +6,7 @@ Describes the architecture as designed. Items marked "planned" are not implement
 
 Use the v2 API wherever it has the endpoint. Use v1 only where v2 lacks one: CQL search, adding and removing labels, attachment upload and download, and move. Reason: v2 is the supported, paginated direction; v1 is needed only for those gaps, so each v1 use is a documented exception.
 
-## 2. Two layers: hand-written commands and an `api` passthrough (planned)
+## 2. Two layers: hand-written commands and an `api` passthrough (implemented)
 
 Frequent or noisy uses get their own command with a compact output; everything else goes through `cfl api`. Reason: an agent should never be blocked by a missing command, and a command should exist only where it saves tokens or adds safety.
 

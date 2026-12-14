@@ -1,0 +1,6 @@
+$ cfl api delete /wiki/api/v2/pages --dry-run
+# exit 0
+# stdout
+would DELETE /wiki/api/v2/pages
+# stderr
+dry run: drop --dry-run to send

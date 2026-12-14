@@ -41,6 +41,10 @@ Commands:
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
   label list PAGE [--limit 25] [--json]
+  api search WORDS... [--method M] [--limit 20] [--json]
+  api describe METHOD PATH [--json]
+  api get PATH [--max-bytes 65536]
+  api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]
   space list [--type global|personal] [--limit 25] [--json]
   version   print the version
 
@@ -82,6 +86,8 @@ type options struct {
 	name     string
 	dir      string
 	dryRun   bool
+	method   string
+	body     optString
 	force    bool
 }
 
@@ -136,6 +142,12 @@ var leaves = map[string]leafDef{
 	"attachment list":     attachmentListLeaf,
 	"attachment download": attachmentDownloadLeaf,
 	"label list":          labelListLeaf,
+	"api search":          apiSearchLeaf,
+	"api describe":        apiDescribeLeaf,
+	"api get":             apiGetLeaf,
+	"api post":            apiPostLeaf,
+	"api put":             apiPutLeaf,
+	"api delete":          apiDeleteLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
@@ -152,6 +164,12 @@ var trailers = map[string]string{
 	"attachment list":     attachmentListTrailer,
 	"attachment download": attachmentDownloadTrailer,
 	"label list":          labelListTrailer,
+	"api search":          apiSearchTrailer,
+	"api describe":        apiDescribeTrailer,
+	"api get":             apiGetTrailer,
+	"api post":            apiWriteTrailer,
+	"api put":             apiWriteTrailer,
+	"api delete":          apiWriteTrailer,
 }
 
 // groupChildren lists the subcommand names of a group, sorted.
