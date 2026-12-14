@@ -1,0 +1,6 @@
+$ cfl attachment download --page 100005 --dry-run
+# exit 0
+# stdout
+would save att100019 example-1.png (57487 bytes) to ./example-1.png
+would save att100020 example-2.png (164064 bytes) to ./example-2.png
+# stderr

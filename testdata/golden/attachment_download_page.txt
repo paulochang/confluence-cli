@@ -1,0 +1,6 @@
+$ cfl attachment download --page 100005 --dir . --force
+# exit 0
+# stdout
+saved att100019 example-1.png (57487 bytes) to ./example-1.png
+saved att100020 example-2.png (164064 bytes) to ./example-2.png
+# stderr

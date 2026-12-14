@@ -1,0 +1,5 @@
+$ cfl attachment download att100019 --dry-run
+# exit 0
+# stdout
+would save att100019 example-1.png (57487 bytes) to ./example-1.png
+# stderr

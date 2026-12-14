@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,7 @@ func ctGoldenFull(t *testing.T, name string, opts ctOpts, args ...string) ctResu
 	t.Helper()
 	r := ctRunFull(t, opts, ctGoodToken, args...)
 	got := "$ " + ctCLIName + " " + strings.Join(args, " ") + "\n# exit " + itoa(r.Code) + "\n# stdout\n" + r.Stdout + "# stderr\n" + r.Stderr
-	file := ctGoldenDir + "/" + name + ".txt"
+	file := filepath.Join(ctRoot, ctGoldenDir, name+".txt")
 	if *ctUpdateGolden {
 		if err := os.WriteFile(file, []byte(got), 0o644); err != nil {
 			t.Fatal(err)

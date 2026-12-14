@@ -1,0 +1,5 @@
+$ cfl attachment download --page 100005 --dry-run --json
+# exit 0
+# stdout
+[{"dryRun":true,"id":"att100019","overwrite":false,"pageId":"100005","path":"./example-1.png","size":57487,"title":"example-1.png"},{"dryRun":true,"id":"att100020","overwrite":false,"pageId":"100005","path":"./example-2.png","size":164064,"title":"example-2.png"}]
+# stderr

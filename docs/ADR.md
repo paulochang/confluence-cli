@@ -22,9 +22,18 @@ Plain text, tab-separated with one header row, is the default. `--json` prints o
 
 0 success, 1 failure, 2 usage error (a mistyped command line, with one `error:` line naming the right `-h`). Reason: a script or agent can tell "I called it wrong" from "the call failed".
 
-## 6. Redirects are not followed (implemented as a library, not wired to commands yet)
+## 6. Redirects are not followed, except for attachment download (implemented)
 
-The HTTP client never follows redirects, so credentials cannot be sent to a URL the server supplies. The one exception is attachment download (planned, not implemented yet), which is documented in its command. Reason: a redirect is the usual way a token leaks to a third host.
+The HTTP client never follows redirects, so credentials cannot be sent to a URL the server supplies. A 3xx is an error that names the target without its query. Reason: a redirect is the usual way a token leaks to a third host.
+
+The one exception is `cfl attachment download`, implemented in `internal/client/download.go`. The request is built from ids (`GET /wiki/rest/api/content/{pageId}/child/attachment/{attId}/download`), never from the `downloadLink` the server returns. It goes through the authenticated client, which answers 302. Exactly one redirect is then followed, and only when all of these hold:
+
+- the Location is an absolute `https` URL with a host and no user info (anything else is refused, and nothing is requested);
+- the method is GET;
+- the request uses a separate `http.Client` that has no Authorization header, no cookie jar and no credentials of any kind (it shares only the transport's TLS settings), and whose CheckRedirect refuses any further redirect (the error names scheme, host and path of the second target);
+- the Location's query is a signed URL: it is never printed or logged, and error messages name scheme, host and path only.
+
+A non-2xx answer from the media host is an error about the media host. It is never taken for an answer of the configured site: it cannot trigger the gateway fallback, is not an auth error and is not retried. A 200 from the site itself with a body is saved as well. The binary GETs are not retried; the metadata reads use the normal read retry. Probe: docs/confluence-probe-2026-12-14.md ("Commit 4-5 probe").
 
 ## 7. Bodies are converted locally (planned)
 

@@ -1,0 +1,6 @@
+$ cfl attachment download att100019 att999999 --dir nope --dry-run
+# exit 1
+# stdout
+# stderr
+error: attachment att999999 not found or not visible to this account
+error: --dir nope: no such directory

@@ -178,6 +178,19 @@ func ctLeafList() []ctLeaf {
 			CapArgs: []string{"--limit", "1"},
 		},
 		{
+			Path:    []string{"attachment", "download"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("attachment download") },
+			MinArgs: 0, // IDs or --page: the command checks that
+			MaxArgs: -1,
+			Args:    []string{"att100019"},
+			// It writes local files but sends only GETs: "read" (a "write" leaf is a Confluence
+			// write behind --apply). Every generic call is a dry run, so none writes a file.
+			WriteArgs: []string{"--dry-run"},
+			Kind:      "read",
+			JSON:      true,
+			Golden:    true,
+		},
+		{
 			Path:    []string{"label", "list"},
 			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("label list") },
 			MinArgs: 1,
@@ -250,6 +263,12 @@ type ctOpts struct {
 
 	usersBulkFails bool // POST /users-bulk answers 500
 	titlesFail     bool // GET /pages?id=... (ancestor titles) answers 500
+
+	// attachment download: the answer to GET .../attachment/{id}/download (nil: the
+	// test fails when it is asked) and made-up GET /attachments/{id} answers
+	// (id -> JSON object), served after the two real ones.
+	download http.HandlerFunc
+	attExtra map[string]string
 }
 
 const ctGoodToken = "good-token-1234"
@@ -325,6 +344,15 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 		case !strings.HasPrefix(r.Header.Get("Authorization"), "Basic ") || !ctAuthOK(r):
 			w.WriteHeader(403) // what Confluence answers to any bad credential (probe 2026-12-14)
 			w.Write(ctFixture(t, "error-403-cannot-access.json"))
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/attachments/"):
+			f.attachment(t, w, strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/attachments/"))
+		case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.HasSuffix(r.URL.Path, "/download"):
+			if f.opts.download == nil {
+				t.Errorf("unexpected download request %s", r.URL.Path)
+				w.WriteHeader(500)
+				return
+			}
+			f.opts.download(w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/rest/api/search":
 			f.search(t, w, r)
 		case r.Method == "GET" && r.URL.Path == "/wiki/api/v2/spaces" && r.URL.Query().Get("keys") != "":
@@ -357,9 +385,12 @@ func ctAuthOK(r *http.Request) bool {
 	return ok && user == "ann@example.com" && pass == ctGoodToken
 }
 
+// ctRoot is the package directory, for tests that change into a scratch directory.
+var ctRoot, _ = os.Getwd()
+
 func ctFixture(t *testing.T, name string) []byte {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join("testdata", "confluence", name))
+	b, err := os.ReadFile(filepath.Join(ctRoot, "testdata", "confluence", name))
 	if err != nil {
 		t.Fatal(err)
 	}

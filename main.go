@@ -39,6 +39,7 @@ Commands:
   page ancestors PAGE [--json]
   comment list PAGE [--inline] [--limit 25] [--json]
   attachment list PAGE [--limit 50] [--json]
+  attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
   label list PAGE [--limit 25] [--json]
   space list [--type global|personal] [--limit 25] [--json]
   version   print the version
@@ -77,7 +78,16 @@ type options struct {
 	mine     bool
 	depth    int
 	inline   bool
+	page     string
+	name     string
+	dir      string
+	dryRun   bool
+	force    bool
 }
+
+// clientOptions are the TLS options of every client. Empty in production (the
+// flags that set them come later); tests set a CA file for their TLS media host.
+var clientOptions client.Options
 
 // ctx is one command's world: where it prints and, built on first use, its
 // API client. Usage errors never reach api(), so they do no work.
@@ -97,7 +107,7 @@ func (c *ctx) api() (*client.Client, error) {
 		if err != nil {
 			c.clErr = err
 		} else {
-			c.cl, c.clErr = client.New(cfg, client.Options{})
+			c.cl, c.clErr = client.New(cfg, clientOptions)
 		}
 	}
 	return c.cl, c.clErr
@@ -120,11 +130,12 @@ var leaves = map[string]leafDef{
 	"page find":   pageFindLeaf,
 	"page recent": pageRecentLeaf,
 
-	"page children":   pageChildrenLeaf,
-	"page ancestors":  pageAncestorsLeaf,
-	"comment list":    commentListLeaf,
-	"attachment list": attachmentListLeaf,
-	"label list":      labelListLeaf,
+	"page children":       pageChildrenLeaf,
+	"page ancestors":      pageAncestorsLeaf,
+	"comment list":        commentListLeaf,
+	"attachment list":     attachmentListLeaf,
+	"attachment download": attachmentDownloadLeaf,
+	"label list":          labelListLeaf,
 }
 
 // trailers are the help lines after the flags, per leaf.
@@ -135,11 +146,12 @@ var trailers = map[string]string{
 	"page find":   pageFindTrailer,
 	"page recent": pageRecentTrailer,
 
-	"page children":   pageChildrenTrailer,
-	"page ancestors":  pageAncestorsTrailer,
-	"comment list":    commentListTrailer,
-	"attachment list": attachmentListTrailer,
-	"label list":      labelListTrailer,
+	"page children":       pageChildrenTrailer,
+	"page ancestors":      pageAncestorsTrailer,
+	"comment list":        commentListTrailer,
+	"attachment list":     attachmentListTrailer,
+	"attachment download": attachmentDownloadTrailer,
+	"label list":          labelListTrailer,
 }
 
 // groupChildren lists the subcommand names of a group, sorted.

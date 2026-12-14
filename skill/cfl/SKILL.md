@@ -1,13 +1,13 @@
 ---
 name: cfl
-description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Placeholder: only the read commands exist so far (page find, recent, view, children, ancestors; space list; comment, attachment and label list)."
+description: "This skill should be used when the user asks about the `cfl` Confluence Cloud CLI. Placeholder: only reading and attachment download exist so far (page find, recent, view, children, ancestors; space list; comment, attachment and label list; attachment download)."
 metadata:
   version: "0.1.0"
 ---
 
 # cfl
 
-`cfl` is a Confluence Cloud command-line client for agents. This skill is a placeholder until the skill step of docs/plan.md: only reading works yet: page search and viewing, the page tree, spaces, comments, attachments and labels.
+`cfl` is a Confluence Cloud command-line client for agents. This skill is a placeholder until the skill step of docs/plan.md: only reading and attachment download work yet: page search and viewing, the page tree, spaces, comments, attachments and labels.
 
 ## Commands
 
@@ -19,6 +19,7 @@ metadata:
 - `cfl page ancestors PAGE` lists the pages above PAGE, root first, parent last: columns `id type title`. No `--limit`. Titles take one extra request; if it fails they are empty and a `warning:` says so.
 - `cfl comment list PAGE [--inline] [--limit 25]` lists footer comments, or inline ones: columns `id author created parent body` (`--inline`: `id author created resolved body`). Bodies are markdown on one line (`\n` for a break); `--json` keeps real newlines, fields `id,author,authorId,created,parentId,resolved,body`. Authors are names from one lookup; an id it does not know (or a failed lookup, with a `warning:`) stays the account id. A mention reads `@user:<id>`.
 - `cfl attachment list PAGE [--limit 50]` lists files: columns `id title size mediaType updated` (size in bytes), `--json` fields `id,title,size,mediaType,pageId,version,created`.
+- `cfl attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force]` saves files (the only command that writes local files; it changes nothing in Confluence). ID is `att123` or `123`; `--name` is a case-insensitive glob on the title. Everything is planned first: a missing `--dir`, an existing file (without `--force`), duplicate or unsafe names, an unknown id: one `error:` line each, nothing written, exit 1. `--dry-run` prints `would save ID NAME (N bytes) to PATH` per file and downloads nothing. Output `saved ID NAME (N bytes) to PATH`; a file whose size differs from the announced one is not kept. One failed file does not stop the others (exit 1). `--json` fields `id,title,size,pageId,path,dryRun,overwrite`.
 - `cfl label list PAGE [--limit 25]` lists labels: columns `name prefix id`, `--json` fields `id,name,prefix`.
 - Every PAGE above is an id, a page URL on the configured site, or `KEY:Title`; one PAGE per call. A page that does not exist or is not visible exits 1 with `page ID not found or not visible to this account`.
 - `cfl version` prints the version, the same as `cfl --version`.
