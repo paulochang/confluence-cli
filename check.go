@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/paulochang/confluence-cli/internal/client"
 	"github.com/paulochang/confluence-cli/internal/config"
 )
 
@@ -19,12 +18,12 @@ Environment: see cfl -h. Config file: ~/.config/cfl/config.json or CFL_CONFIG.
 
 var checkLeaf = leafDef{
 	short: "verify the credentials and show the route",
-	help: `usage: cfl check [--json] [--url URL --email EMAIL --token-stdin]
+	help: `usage: cfl check [--json] [--url URL] [--email EMAIL] [--token-stdin]
 Verify the credentials; show site, route, user and where email and token came from.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
 		fs.BoolVar(&o.json, "json", false, "print one compact JSON line")
-		fs.Var(&o.siteURL, "url", "test this site `URL` (saved credentials are not sent to another site)")
+		fs.Var(&o.siteURL, "url", "test this site `URL`; another site needs --email, --token-stdin")
 		fs.Var(&o.email, "email", "test this `EMAIL` instead of the configured one")
 		fs.BoolVar(&o.tokenIn, "token-stdin", false, "test the token read from stdin; nothing is saved")
 	},
@@ -93,7 +92,7 @@ func runCheck(c *ctx, o *options, _ []string) error {
 	if o.tokenIn {
 		cfg.Token, cfg.TokenSource = token, config.SourceStdin
 	}
-	cl, err := client.New(cfg, clientOptions)
+	cl, err := c.newClient(cfg)
 	if err != nil {
 		return err
 	}

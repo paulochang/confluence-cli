@@ -11,3 +11,6 @@ func SetSleep(f func(time.Duration)) func() {
 
 // ParseErrorForTest exposes parseError.
 func ParseErrorForTest(status int, data []byte) *Error { return parseError(status, data) }
+
+// TLSHintForTest exposes tlsHint.
+func TLSHintForTest(err error) error { return tlsHint(err) }

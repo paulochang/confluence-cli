@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/paulochang/confluence-cli/internal/client"
 	"github.com/paulochang/confluence-cli/internal/config"
 )
 
@@ -50,8 +49,8 @@ func runLogin(c *ctx, o *options, _ []string) error {
 		return fmt.Errorf("no keychain on this system: cfl login needs the macOS keychain (use CONFLUENCE_URL, CONFLUENCE_EMAIL and CONFLUENCE_TOKEN instead)")
 	}
 	// Prove the credentials and find the route before anything is saved.
-	cl, err := client.New(&config.Config{URL: u, Email: email, Token: token,
-		EmailSource: config.SourceFlag, TokenSource: config.SourceStdin}, clientOptions)
+	cl, err := c.newClient(&config.Config{URL: u, Email: email, Token: token,
+		EmailSource: config.SourceFlag, TokenSource: config.SourceStdin})
 	if err != nil {
 		return err
 	}

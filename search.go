@@ -18,7 +18,7 @@ const (
 
 const pageFindTrailer = `Columns: id space title updated
 JSON fields: id,title,space,updated,type,url
-Words are one text match, best match first; with only filters, newest first.
+Give WORDS, a filter or --cql. Words match text, best first; with only filters, newest first.
 --cql is exclusive with words and filters; ` + "`type = page AND`" + ` is added unless Q has a type clause.
 Environment: see cfl -h
 `
@@ -31,7 +31,7 @@ Environment: see cfl -h
 
 var pageFindLeaf = leafDef{
 	short: "search pages by text, title, label or CQL",
-	help: `usage: cfl page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
+	help: `usage: cfl page find (WORDS... | --cql Q | [--space KEY] [--title T] [--label L]) [--limit 25] [--json]
 Search pages with CQL. WORDS match page text; every value is quoted for you.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {

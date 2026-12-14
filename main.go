@@ -31,17 +31,17 @@ const (
 const rootHelp = `cfl: Confluence Cloud CLI. usage: cfl COMMAND [flags]; COMMAND -h shows flags
 
 Commands:
-  page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25] [--json]
+  page find (WORDS... | --cql Q | [--space KEY] [--title T] [--label L]) [--limit 25] [--json]
   page recent [--space KEY] [--mine] [--limit 25] [--json]
-  page view PAGE... [--format markdown|raw] [--max-bytes N] [--body-only] [--json]
+  page view PAGE... [--format markdown|stripped|raw] [--max-bytes N] [--body-only] [--json]
   page children PAGE [--depth 1] [--limit 25] [--json]
   page ancestors PAGE [--json]
-  page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|markdown] [--live] [--apply] [--json]
-  page update PAGE [--file F|-] [--format raw|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
+  page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format markdown|stripped|raw] [--live] [--apply] [--json]
+  page update PAGE [--file F|-] [--format raw|stripped|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
   page move PAGE (--parent|--before|--after PAGE) [--apply] [--json]
   page delete PAGE... [--apply] [--json]
   comment list PAGE [--inline] [--limit 25] [--json]
-  comment add PAGE (--body TEXT | --file F|-) [--format raw|markdown] [--apply] [--json]
+  comment add PAGE (--body TEXT | --file F|-) [--format markdown|stripped|raw] [--apply] [--json]
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
   attachment upload PAGE FILE [--replace] [--message M] [--minor] [--apply] [--json]
@@ -52,9 +52,10 @@ Commands:
   api get PATH [--max-bytes N]
   api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]
   space list [--type global|personal] [--limit 25] [--json]
-  check [--json] [--url U --email E --token-stdin]
+  check [--json] [--url U] [--email E] [--token-stdin]
   login --url U --email E --token-stdin
   version
+Commands that connect also take --insecure, --ca-file FILE.
 
 Environment: CONFLUENCE_URL CONFLUENCE_EMAIL CONFLUENCE_TOKEN CFL_CONFIG
 CONFLUENCE_* only without a login. Config default: ~/.config/cfl/config.json
@@ -70,6 +71,7 @@ type leafDef struct {
 	short   string // one line, shown in the group's help
 	help    string // usage line and trailer lines, flags are added from the FlagSet
 	flags   func(fs *flag.FlagSet, o *options)
+	offline bool // never connects: no --insecure, no --ca-file
 	minArgs int
 	maxArgs int // -1: any number
 	run     func(c *ctx, o *options, args []string) error
@@ -111,10 +113,13 @@ type options struct {
 	siteURL  optString // check, login: --url
 	email    optString // check, login: --email
 	tokenIn  bool      // check, login: --token-stdin
+	insecure bool      // every command that connects
+	caFile   string    // every command that connects
 }
 
-// clientOptions are the TLS options of every client. Empty in production (the
-// flags that set them come later); tests set a CA file for their TLS media host.
+// clientOptions are the base TLS options of every client. Empty in production:
+// --insecure and --ca-file are added on top of them (ctx.tlsOptions). Tests set
+// a CA file here for their TLS media host.
 var clientOptions client.Options
 
 // ctx is one command's world: where it prints and, built on first use, its
@@ -125,6 +130,40 @@ type ctx struct {
 	cl    *client.Client
 	clErr error
 	built bool
+
+	insecure bool   // --insecure of this command
+	caFile   string // --ca-file of this command
+	warned   bool
+}
+
+// tlsOptions are the client's TLS options: the base ones plus this command's
+// --insecure and --ca-file.
+func (c *ctx) tlsOptions() client.Options {
+	o := clientOptions
+	if c.insecure {
+		o.Insecure = true
+	}
+	if c.caFile != "" {
+		o.CAFile = c.caFile
+	}
+	return o
+}
+
+// newClient builds the client for cfg with this command's TLS options.
+// --insecure warns once on stderr, and only once a client exists.
+func (c *ctx) newClient(cfg *config.Config) (*client.Client, error) {
+	cl, err := client.New(cfg, c.tlsOptions())
+	if err == nil && c.insecure && !c.warned {
+		c.warned = true
+		fmt.Fprintln(c.err, "warning: --insecure: TLS certificates are not verified, so the credentials can be intercepted; prefer --ca-file")
+	}
+	return cl, err
+}
+
+// tlsFlags registers --insecure and --ca-file on a leaf that connects.
+func tlsFlags(fs *flag.FlagSet, o *options) {
+	fs.BoolVar(&o.insecure, "insecure", false, "skip TLS verification (unsafe)")
+	fs.StringVar(&o.caFile, "ca-file", "", "extra CA bundle `FILE` (PEM)")
 }
 
 // api loads the configuration (a keychain login first, else CONFLUENCE_*) and
@@ -136,7 +175,7 @@ func (c *ctx) api() (*client.Client, error) {
 		if err != nil {
 			c.clErr = err
 		} else {
-			c.cl, c.clErr = client.New(cfg, clientOptions)
+			c.cl, c.clErr = c.newClient(cfg)
 		}
 	}
 	return c.cl, c.clErr
@@ -146,6 +185,7 @@ func (c *ctx) api() (*client.Client, error) {
 var leaves = map[string]leafDef{
 	"version": {
 		short:   "print the version",
+		offline: true,
 		help:    "usage: cfl version\nPrint the version, the same as cfl --version.\n",
 		flags:   func(fs *flag.FlagSet, o *options) {},
 		maxArgs: 0,
@@ -231,8 +271,13 @@ func groupChildren(group string) []string {
 func groupHelp(group string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "usage: cfl %s COMMAND [flags]; cfl %s COMMAND -h shows a command's flags.\n\nCommands:\n", group, group)
-	for _, name := range groupChildren(group) {
-		fmt.Fprintf(&b, "  %-8s %s\n", name, leaves[group+" "+name].short)
+	names := groupChildren(group)
+	width := 0
+	for _, name := range names {
+		width = max(width, len(name))
+	}
+	for _, name := range names {
+		fmt.Fprintf(&b, "  %-*s %s\n", width, name, leaves[group+" "+name].short)
 	}
 	return b.String()
 }
@@ -285,12 +330,35 @@ func wantsHelp(args []string) bool {
 	return false
 }
 
+// topNames are the first words of every command, sorted: the valid names at
+// the root.
+func topNames() []string {
+	seen := map[string]bool{"help": true}
+	for k := range leaves {
+		seen[strings.Fields(k)[0]] = true
+	}
+	var out []string
+	for k := range seen {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
 func dispatch(c *ctx, args []string) error {
 	if len(args) == 0 {
 		fmt.Fprint(c.err, rootHelp)
 		return errUsageShown
 	}
 	name, rest := args[0], args[1:]
+	if name == "help" {
+		// cfl help PATH... is cfl PATH... -h.
+		if len(rest) == 0 {
+			fmt.Fprint(c.out, rootHelp)
+			return nil
+		}
+		return dispatch(c, append(append([]string{}, rest...), "-h"))
+	}
 	if len(args) >= 2 {
 		if _, ok := leaves[args[0]+" "+args[1]]; ok {
 			name, rest = args[0]+" "+args[1], args[2:]
@@ -305,13 +373,22 @@ func dispatch(c *ctx, args []string) error {
 		fs := flag.NewFlagSet(name, flag.ContinueOnError)
 		fs.SetOutput(io.Discard)
 		def.flags(fs, &o)
+		if !def.offline {
+			tlsFlags(fs, &o)
+		}
 		pos, err := parseInterleaved(fs, rest)
 		if err != nil {
 			return usageError{err.Error(), "cfl " + name + " -h"}
 		}
+		emptyCA := false
+		fs.Visit(func(f *flag.Flag) { emptyCA = emptyCA || (f.Name == "ca-file" && f.Value.String() == "") })
+		if emptyCA {
+			return usageError{"--ca-file needs a file", "cfl " + name + " -h"}
+		}
 		if len(pos) < def.minArgs || (def.maxArgs >= 0 && len(pos) > def.maxArgs) {
 			return usageError{fmt.Sprintf("%s takes %s, got %d", name, arity(def), len(pos)), "cfl " + name + " -h"}
 		}
+		c.insecure, c.caFile = o.insecure, o.caFile
 		return def.run(c, &o, pos)
 	}
 	if len(groupChildren(name)) > 0 {
@@ -319,25 +396,23 @@ func dispatch(c *ctx, args []string) error {
 		case len(rest) == 0:
 			fmt.Fprint(c.err, groupHelp(name))
 			return errUsageShown
-		case wantsHelp(rest) || rest[0] == "help":
+		case wantsHelp(rest[:1]) || rest[0] == "help":
 			fmt.Fprint(c.out, groupHelp(name))
 			return nil
 		}
-		return usageError{fmt.Sprintf("unknown command %q", name+" "+rest[0]), "cfl " + name + " -h"}
+		return usageError{fmt.Sprintf("unknown command %q; valid: %s", name+" "+rest[0], strings.Join(groupChildren(name), ", ")), "cfl " + name + " -h"}
 	}
-	if wantsHelp(args) {
-		fmt.Fprint(c.out, rootHelp)
-		return nil
+	if strings.HasPrefix(name, "-") {
+		if wantsHelp(args) {
+			fmt.Fprint(c.out, rootHelp)
+			return nil
+		}
+		if name == "--version" {
+			printVersion(c)
+			return nil
+		}
 	}
-	switch name {
-	case "help":
-		fmt.Fprint(c.out, rootHelp)
-		return nil
-	case "--version":
-		printVersion(c)
-		return nil
-	}
-	return usageError{fmt.Sprintf("unknown command %q", name), "cfl -h"}
+	return usageError{fmt.Sprintf("unknown command %q; valid: %s", name, strings.Join(topNames(), ", ")), "cfl -h"}
 }
 
 func arity(d leafDef) string {

@@ -30,7 +30,7 @@ title in the space is refused. markdown (default) is a strict subset: macros,
 layouts, colours, mentions and page links need --format raw (storage XHTML).
 ` + pageWriteJSON
 
-const pageUpdateTrailer = `Without --file only the title changes. An unchanged body or title is
+const pageUpdateTrailer = `Without --file only the title changes. No change is
 "nothing to do". A live doc needs --expected-version. Edit: page view PAGE
 --format stripped --body-only > f.xml; edit; update --format stripped --file f.xml.
 ` + pageWriteJSON
@@ -75,7 +75,7 @@ Update a page; a dry run unless --apply.
 `,
 	flags: func(fs *flag.FlagSet, o *options) {
 		fs.StringVar(&o.file, "file", "", "new body from `FILE`, or - for stdin")
-		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw, stripped or markdown")
+		fs.StringVar(&o.format, "format", "raw", "body as `FORMAT` raw (default), stripped, markdown")
 		fs.Var(&o.ttl, "title", "new title `T`")
 		fs.StringVar(&o.message, "message", "", "version comment `M`")
 		fs.Var(&o.expVer, "expected-version", "refuse unless the page is at version `N`")

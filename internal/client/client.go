@@ -31,8 +31,9 @@ import (
 	"github.com/paulochang/confluence-cli/internal/config"
 )
 
-// Options are the client's TLS options for corporate proxies. The CLI flags
-// that set them come in a later commit.
+// Options are the client's TLS options for corporate proxies, set by the
+// --insecure and --ca-file flags. They apply to every host the client talks
+// to: the site, the gateway and the media host of an attachment download.
 type Options struct {
 	Insecure bool   // skip certificate verification (every host)
 	CAFile   string // extra root certificates, PEM (every host)
@@ -150,14 +151,14 @@ func New(cfg *config.Config, opts Options) (*Client, error) {
 	if opts.CAFile != "" {
 		pem, err := os.ReadFile(opts.CAFile)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("--ca-file: %w", err)
 		}
 		pool, err := x509.SystemCertPool()
 		if err != nil || pool == nil {
 			pool = x509.NewCertPool()
 		}
 		if !pool.AppendCertsFromPEM(pem) {
-			return nil, fmt.Errorf("no certificates found in %s", opts.CAFile)
+			return nil, fmt.Errorf("--ca-file: no certificates found in %s", opts.CAFile)
 		}
 		tlsCfg.RootCAs = pool
 	}
@@ -175,6 +176,37 @@ func New(cfg *config.Config, opts Options) (*Client, error) {
 		emailSource: cfg.EmailSource, tokenSource: cfg.TokenSource,
 	}, nil
 }
+
+// tlsHint appends what to do to a certificate verification failure, so a
+// corporate TLS proxy is recognised at once. Other errors pass unchanged.
+func tlsHint(err error) error {
+	var ua x509.UnknownAuthorityError
+	var ci x509.CertificateInvalidError
+	var he x509.HostnameError
+	var cv *tls.CertificateVerificationError
+	switch {
+	case errors.As(err, &ua):
+		return &tlsError{err, "the TLS certificate is not trusted; add the proxy's CA with --ca-file FILE, or skip verification with --insecure"}
+	case errors.As(err, &ci):
+		if ci.Reason == x509.Expired {
+			return &tlsError{err, "the server's TLS certificate is expired or not yet valid"}
+		}
+		return &tlsError{err, "the TLS certificate could not be verified"}
+	case errors.As(err, &he):
+		return &tlsError{err, "the TLS certificate does not match the host"}
+	case errors.As(err, &cv):
+		return &tlsError{err, "the TLS certificate could not be verified"}
+	}
+	return err
+}
+
+type tlsError struct {
+	err  error
+	hint string
+}
+
+func (e *tlsError) Error() string { return e.err.Error() + " (" + e.hint + ")" }
+func (e *tlsError) Unwrap() error { return e.err }
 
 // noRedirect makes an http.Client hand back a 3xx response instead of
 // following it: following would send the credentials wherever the server says
@@ -345,7 +377,7 @@ func (c *Client) gatewayURL(site string) (string, error) {
 	req.Header.Set("Accept", "application/json")
 	resp, err := c.jsonClient().Do(req)
 	if err != nil {
-		return "", err
+		return "", tlsHint(err)
 	}
 	defer resp.Body.Close()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
@@ -409,7 +441,7 @@ func (c *Client) exchange(hc *http.Client, req *http.Request) (*http.Response, [
 	do := func(r *http.Request) (*http.Response, []byte, error) {
 		resp, err := hc.Do(r)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, tlsHint(err)
 		}
 		defer resp.Body.Close()
 		data, err := io.ReadAll(io.LimitReader(resp.Body, maxBody))

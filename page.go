@@ -15,11 +15,11 @@ import (
 const defaultMaxBytes = 32768
 
 const pageViewTrailer = `PAGE is a page id, a page URL on the configured site, or KEY:Title.
-Several pages are separated by a line that is exactly ---. With --json, one
-page is an object and several are one array.
+Several pages are separated by a line ---. With --json, one page is an
+object and several are one array.
 JSON fields: id,title,type,space,version,updated,url,body,truncated
-markdown = compact read (lossy); stripped = storage without editor ids the
-server does not need, exact for edits; raw = storage unchanged.
+markdown = compact read (lossy); stripped = storage without editor ids,
+exact for edits; raw = storage unchanged.
 Environment: see cfl -h
 `
 
@@ -32,7 +32,7 @@ a blank line and the body.
 	flags: func(fs *flag.FlagSet, o *options) {
 		fs.StringVar(&o.format, "format", "markdown", "body as `FORMAT` markdown, stripped or raw")
 		fs.Var(&o.maxBytes, "max-bytes", "cut each body after `N` bytes (markdown 32768, else 0 = no cut)")
-		fs.BoolVar(&o.bodyOnly, "body-only", false, "print only the body of one PAGE, never cut")
+		fs.BoolVar(&o.bodyOnly, "body-only", false, "print one PAGE's body, never cut (not with --json/--max-bytes)")
 		fs.BoolVar(&o.json, "json", false, "print one compact JSON line per page")
 	},
 	minArgs: 1,

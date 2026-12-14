@@ -11,7 +11,7 @@ metadata:
 
 ## Naming a page
 
-PAGE is an id, a page URL on the configured site, or `KEY:Title` (a bare title is refused). One PAGE per call unless the command shows `PAGE...`. A page that does not exist or is not visible exits 1.
+PAGE is an id, a page URL on the configured site, or `KEY:Title` (a bare title is refused). One PAGE per call unless the command shows `PAGE...`. A page that does not exist or is not visible exits 1. Exit codes: 0 ok, 1 failure, 2 usage error (nothing sent).
 
 ## Common reads
 
@@ -19,7 +19,7 @@ PAGE is an id, a page URL on the configured site, or `KEY:Title` (a bare title i
 - `cfl page view PAGE...` prints header lines and the body as markdown (lossy: for reading only).
 - `cfl page children PAGE` lists child pages; `cfl comment list PAGE`, `cfl attachment list PAGE` and `cfl label list PAGE` list those.
 
-Output is TSV with one header row. Status goes to stderr (`more: --limit 0` when a list was capped, `no results` when empty). Do not add `2>&1` or `2>/dev/null`.
+List commands print TSV with one header row (`page view` prints header lines and a body). Status goes to stderr: a `more: ...` line means output was capped and names the flag for the rest (`stopped after N requests`: narrow the query), `no results` when empty. Do not add `2>&1` or `2>/dev/null`.
 
 ## Common writes
 
@@ -30,6 +30,8 @@ Output is TSV with one header row. Status goes to stderr (`more: --limit 0` when
 ## Write safety
 
 - Every write is a dry run until `--apply`: `cfl page create|update|move|delete`, `cfl comment add`, `cfl attachment upload`, `cfl label add|remove`. Show the dry run, then apply. Exception: `cfl api post|put|delete` is SENT right away unless `--dry-run`.
+- Ask the user before any `--apply`, before `cfl api post|put|delete` without `--dry-run`, and before `cfl login` (it writes the keychain and config).
+- `cfl attachment download` writes local files right away: run it with `--dry-run` first.
 - `nothing to do` means no change is needed; nothing was sent.
 - Never delete an `ac:inline-comment-marker` unless deleting that text on purpose.
 - `cfl page delete` only trashes; it never purges.
@@ -37,7 +39,7 @@ Output is TSV with one header row. Status goes to stderr (`more: --limit 0` when
 
 ## Deep dive
 
-- [references/setup.md](references/setup.md): `cfl login --token-stdin`, `cfl check` and its `--json` fields, credential order and errors. Read it when a command fails with 401/403 or before logging in.
+- [references/setup.md](references/setup.md): `cfl login --token-stdin`, `cfl check` and its `--json` fields, credential order and errors. Read it when a command fails with 401/403 or a TLS error, or before logging in.
 - [references/reads.md](references/reads.md): all read commands, flags, columns, JSON fields, warnings. Read it to search, list or view precisely.
 - [references/pages-edit.md](references/pages-edit.md): formats, `page create` and `page update` in full. Read it before creating or editing a page body.
 - [references/writes.md](references/writes.md): `page move`, `page delete`, `comment add`, `label add|remove`. Read it before any of these.

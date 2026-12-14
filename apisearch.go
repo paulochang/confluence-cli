@@ -42,7 +42,8 @@ Environment: none
 `
 
 var apiSearchLeaf = leafDef{
-	short: "find endpoints in the bundled specs",
+	offline: true,
+	short:   "find endpoints in the bundled specs",
 	help: `usage: cfl api search WORDS... [--method M] [--limit 20] [--json]
 List endpoints (METHOD, PATH, summary) matching all WORDS, best first.
 `,
@@ -57,7 +58,8 @@ List endpoints (METHOD, PATH, summary) matching all WORDS, best first.
 }
 
 var apiDescribeLeaf = leafDef{
-	short: "show parameters and body of an endpoint",
+	offline: true,
+	short:   "show parameters and body of an endpoint",
 	help: `usage: cfl api describe METHOD PATH [--json]
 Show the summary, parameters and request body of one endpoint.
 `,

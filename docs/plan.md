@@ -5,32 +5,33 @@ Approved 2026-12-14. Go, stdlib `flag`, agents first. Shape copied from the cli-
 ## Commands
 
 ```
-cfl page find [WORDS...] [--cql Q] [--space KEY] [--title T] [--label L] [--limit 25]
-cfl page recent [--space KEY] [--mine] [--limit 25]
-cfl page view PAGE... [--format markdown|raw] [--max-bytes 32768]
-cfl page children PAGE [--depth 1] [--limit 25]
-cfl page ancestors PAGE [--limit 25]
-cfl page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format markdown|raw] [--live] [--apply]
-cfl page update PAGE [--file F|-] [--format markdown|raw] [--title T] [--message M] [--expected-version N] [--apply]
-cfl page move PAGE (--parent PAGE | --before PAGE | --after PAGE) [--apply]
-cfl page delete PAGE... [--apply]            # trash only, no purge
-cfl space list [--type global|personal] [--limit 25]
-cfl comment list PAGE [--inline] [--limit 25]
-cfl comment add PAGE (--body TEXT | --file F|-) [--apply]
-cfl attachment list PAGE [--limit 50]
-cfl attachment download ID... [--dir DIR]
-cfl attachment upload PAGE FILE [--replace] [--message M] [--minor] [--apply]
-cfl label list PAGE [--limit 25]
-cfl label add PAGE LABEL... [--apply]
-cfl label remove PAGE LABEL... [--apply]
-cfl api get PATH [--max-bytes 65536]
-cfl api post|put|delete PATH [--body JSON|@file|-] [--dry-run]
-cfl api search WORDS... | cfl api describe METHOD PATH
-cfl check [--json] [--url U --email E --token-stdin]
+cfl page find (WORDS... | --cql Q | [--space KEY] [--title T] [--label L]) [--limit 25] [--json]
+cfl page recent [--space KEY] [--mine] [--limit 25] [--json]
+cfl page view PAGE... [--format markdown|stripped|raw] [--max-bytes N] [--body-only] [--json]
+cfl page children PAGE [--depth 1] [--limit 25] [--json]
+cfl page ancestors PAGE [--json]
+cfl page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format markdown|stripped|raw] [--live] [--apply] [--json]
+cfl page update PAGE [--file F|-] [--format raw|stripped|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
+cfl page move PAGE (--parent|--before|--after PAGE) [--apply] [--json]
+cfl page delete PAGE... [--apply] [--json]
+cfl comment list PAGE [--inline] [--limit 25] [--json]
+cfl comment add PAGE (--body TEXT | --file F|-) [--format markdown|stripped|raw] [--apply] [--json]
+cfl attachment list PAGE [--limit 50] [--json]
+cfl attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
+cfl attachment upload PAGE FILE [--replace] [--message M] [--minor] [--apply] [--json]
+cfl label list PAGE [--limit 25] [--json]
+cfl label add|remove PAGE LABEL... [--apply] [--json]
+cfl api search WORDS... [--method M] [--limit 20] [--json]
+cfl api describe METHOD PATH [--json]
+cfl api get PATH [--max-bytes N]
+cfl api post|put|delete PATH [--body JSON|@file|-] [--dry-run] [--json]
+cfl space list [--type global|personal] [--limit 25] [--json]
+cfl check [--json] [--url U] [--email E] [--token-stdin]
 cfl login --url U --email E --token-stdin
+cfl version
 ```
 
-Common: `--json` (one compact line), `--limit N` (0 = all, cap 200 requests), `--version`, `-h` at every level, `--insecure`/`--ca-file` as in jira. Writes: dry run until `--apply`; `-n/--dry-run` accepted unlisted; `-n --apply` is a usage error. Dry run prints `would <one-line result>` on stdout and `dry run: add --apply to write` on stderr (same as jira).
+Common: `--json` (one compact line), `--limit N` (0 = all, cap 200 requests), `--version`, `-h` at every level, `--insecure` and `--ca-file FILE` on every command that connects (ADR 9). Writes: dry run until `--apply`; `-n/--dry-run` accepted unlisted; `-n --apply` is a usage error. Dry run prints `would <one-line result>` on stdout and `dry run: add --apply to write` on stderr (same as jira).
 
 ## Key decisions
 
@@ -39,10 +40,10 @@ Common: `--json` (one compact line), `--limit N` (0 = all, cap 200 requests), `-
 - Lists: default limit = API default page size (25; attachments 50). `more: --limit 0` on stderr iff `_links.next`. `no results` on stderr. TSV fields escape tab/newline. Dates YYYY-MM-DD (full instant in --json).
 - v1 search (commit 3): `_links.next` is `/rest/api/search?next=true&cursor=...` with no `/wiki` prefix and without the CQL, so rebuild the request on `/wiki/rest/api/search` with the original CQL plus the cursor (probe 2026-12-14).
 - Paging safety: from `_links.next` take only the `cursor` value; rebuild the request on the configured origin and our own path. Redirects never followed (error names target without query). Exception, recorded in ADR: `attachment download` follows one https GET redirect to the media host and sends no Authorization header there.
-- Bodies: read `body-format=storage`; local converter `internal/convert` storage -> markdown (headings, inline marks, links, lists, task lists, GFM tables, blockquote, hr as `***`, pre, code macro -> fenced, info/note/warning/tip/panel -> blockquote with prefix, expand, images/attachments, page links, mentions `@user:<accountId>`, time, layouts flattened). Unknown macros -> `[macro: name]` plus one `warning: N macros not rendered: ...`. Markdown -> storage small strict subset (headings, paragraphs, breaks, bold/em/code, links, nested lists, fenced code as code macro with CDATA, blockquote, `---`, GFM tables, `![alt](file)` as ac:image); unsupported markdown refused with line number and `use --format raw`. `--format raw` is passthrough, checked well-formed only. Formats: markdown (lossy read, view default), stripped (storage minus editor ids the server does not need, exact, for edits; a markdown+islands hybrid was tried and dropped, ADR 7), raw (storage unchanged, `page update` default); `update drops N items` warns for all formats. Edit workflow: `page view PAGE --format stripped --body-only > f.xml`, edit, `page update PAGE --format stripped --file f.xml --expected-version N --apply`; `--body-only` takes one PAGE, never cuts, is refused with `--json`/`--max-bytes`. Write defaults (decisions 2026-12-14, user): `page update` defaults to `--format raw` (renamed from storage), `page create` to markdown, since a new page has nothing to lose. The REST API has no markdown representation (v1/v2 accept storage, atlas_doc_format, wiki); we convert locally.
+- Bodies: read `body-format=storage`; local converter `internal/convert` storage -> markdown (headings, inline marks, links, lists, task lists, GFM tables, blockquote, hr as `***`, pre, code macro -> fenced, info/note/warning/tip/panel -> blockquote with prefix, expand, images/attachments, page links, mentions `@user:<accountId>`, time, layouts flattened). Unknown macros -> `[macro: name]` plus one `warning: N macros not rendered: ...`. Markdown -> storage small strict subset (headings, paragraphs, breaks, bold/em/code, links, nested lists, fenced code as code macro with CDATA, blockquote, `---`, GFM tables, `![alt](file)` as ac:image); unsupported markdown refused with line number and `use --format raw`. `--format raw` is passthrough, checked well-formed only. Formats: markdown (lossy read, view default), stripped (storage minus editor ids the server does not need, exact, for edits; a markdown+islands hybrid was tried and dropped, ADR 7), raw (storage unchanged, `page update` default); `update drops N items` warns for all formats. Edit workflow: `page view PAGE --format stripped --body-only > f.xml`, edit, `page update PAGE --format stripped --file f.xml --expected-version N --apply`; `--body-only` takes one PAGE, never cuts, is refused with `--json`/`--max-bytes`. Write defaults: `page update` defaults to `--format raw`, `page create` to markdown, since a new page has nothing to lose. The REST API has no markdown representation (v1/v2 accept storage, atlas_doc_format, wiki); we convert locally.
 - `page view` multi-page: each record starts with header `key: value` lines (`id, title, type, space, version, updated, url`), blank line, body; records separated by a line `---` (hr renders as `***` so it can't collide). url = configured origin + /wiki + `_links.webui`. Over `--max-bytes` cut at a line, `warning: body cut at N bytes` + `more: --max-bytes 0`.
 - Updates: GET `/pages/{id}?body-format=storage`, version N -> PUT with N+1, status=current, title kept unless `--title`; title-only via `PUT /pages/{id}/title`. `--expected-version N` refuses stale updates. `nothing to do:` for an identical body only after normalising (strip `ac:local-id`, `ac:macro-id`, whitespace); also for move to current parent, delete of an already-trashed page, label already present/absent. Dry run warns `update drops N macros (names)`. Create with an existing title in the space = error naming the id.
-- Live docs vs pages: v2 has `subtype: live` on create and a `subtype` filter/field on `GET /pages`. Commands detect subtype; `page create --live`; `page view` shows `type: page|live`, lists get a `type` column. `page update` on a live doc: dry run warns that a full-body replace can overwrite concurrent real-time edits, `--expected-version` required; capabilities a live doc lacks are refused with a clear message. Exact differences (versions, status, body, search) to be confirmed by the read-only probe.
+- Live docs vs pages: v2 has `subtype: live` on create and a `subtype` filter/field on `GET /pages`. Commands detect subtype; `page create --live`; `page view` shows `type: page|live`, lists get a `type` column. `page update` on a live doc: dry run warns that a full-body replace can overwrite concurrent real-time edits, `--expected-version` required; capabilities a live doc lacks are refused with a clear message. Differences (versions, status, body, search) are recorded in the probe doc.
 - Move and delete (probe 7b): move = v1 `PUT .../content/{id}/move/{append|before|after}/{target}`, 200 `{"pageId"}`, no new version; `append` takes a folder; before/after re-parent to the target's parent; `append` to the current parent reorders (cfl says nothing to do instead); a trashed or missing source/target is 404, a loop or self move 400 (v1 error shape); cross-space and folder as before/after target are refused by cfl (not probed). Delete trashes only; children are not trashed, they move up to the grandparent, so the dry run names them.
 - Comment add and labels (probe 7c): comment add = v2 `POST /footer-comments` (201), takes the `page create` formats (markdown default), no version change, trashed pages refused. Labels: v1 `POST .../label` (200, answer lists all labels; atomic batch) and `DELETE ...?name=` (204; absent 404); the server lowercases and splits a space into several labels, so cfl lowercases, de-duplicates and refuses empty names and names with a space or any of `! # & ( ) * , . : ; < > ? @ [ ] ^` (usage error, no request); only global labels are handled. cfl reads all labels first: present adds and absent removes are `nothing to do`, one POST for the missing adds, one DELETE per present remove.
 - Attachment upload (probe 7d): v1 `PUT .../child/attachment` is create-or-update by name (case-insensitive, id kept, new version each time, even for identical bytes; POST refuses an existing name). cfl lists the page's attachments first: a new name uploads; an existing name is refused unless `--replace`; with `--replace`, equal size then equal bytes (downloaded through the existing download path) is `nothing to do`, else a new version. The server stores the part's Content-Type as sent (no sniffing), so cfl sends the type of the extension (octet-stream fallback) and only the base name. `--message` is the `comment` field, `--minor` is `minorEdit=true`. A trashed page is refused before any write.
@@ -70,17 +71,17 @@ In-process CLI against a counting httptest fake (Work = requests, Writes = non-G
 
 ## Commit order (ask before every commit; ⚑ = user-approved read-only live probe first)
 
-0. Scaffold from cli-contract-tests example.
-1. Config + client core (keychain-first creds, gateway route, no-redirect, cursor pager, retry, fake server) ⚑ envelope, paging, error bodies
-2. `space list` + `page view` + page-ref resolver + storage->markdown ⚑ rich page, live doc vs page
-3. `page find` + `page recent` (CQL) ⚑
-4. `page children`, `page ancestors`, `comment list`, `attachment list`, `label list` ⚑
-5. `attachment download` ⚑ redirect host
-6. `api` layer (index, get/post/put/delete, search, describe)
-7. Writes: 7a create/update (markdown->storage, versions, live docs), 7b move/delete, 7c comment add + labels, 7d attachment upload. No live write until the user names a scratch page.
-8. `check`, `login --token-stdin`, keychain, `check --json` contract
-9. Skill via cli-agent-skill-authoring; cli-help-audit + cli-skill-drift first
-10. macOS setup app + installer (setup-app.md)
+0. (done) Scaffold from cli-contract-tests example.
+1. (done) Config + client core (keychain-first creds, gateway route, no-redirect, cursor pager, retry, fake server) ⚑ envelope, paging, error bodies
+2. (done) `space list` + `page view` + page-ref resolver + storage->markdown ⚑ rich page, live doc vs page
+3. (done) `page find` + `page recent` (CQL) ⚑
+4. (done) `page children`, `page ancestors`, `comment list`, `attachment list`, `label list` ⚑
+5. (done) `attachment download` ⚑ redirect host
+6. (done) `api` layer (index, get/post/put/delete, search, describe)
+7. (done) Writes: 7a create/update (markdown->storage, versions, live docs), 7b move/delete, 7c comment add + labels, 7d attachment upload. No live write until the user names a scratch page.
+8. (done) `check`, `login --token-stdin`, keychain, `check --json` contract
+9. (done) Skill via cli-agent-skill-authoring; cli-help-audit + cli-skill-drift first
+10. (pending) macOS setup app + installer (setup-app.md)
 
 ## Defaults chosen
 

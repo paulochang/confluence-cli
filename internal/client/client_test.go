@@ -1,6 +1,9 @@
 package client_test
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -614,5 +617,34 @@ func TestErrorDropsAJavaClassPrefix(t *testing.T) {
 		if got := strings.Join(e.Messages, ";"); got != want {
 			t.Errorf("%q -> %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestTLSHintTellsTheCasesApart(t *testing.T) {
+	wrap := func(e error) error { return &tls.CertificateVerificationError{Err: e} }
+	cases := []struct {
+		name    string
+		err     error
+		want    string
+		advises bool
+	}{
+		{"unknown authority", wrap(x509.UnknownAuthorityError{}), "is not trusted; add the proxy's CA with --ca-file FILE", true},
+		{"expired", wrap(x509.CertificateInvalidError{Reason: x509.Expired}), "the server's TLS certificate is expired or not yet valid", false},
+		{"hostname", wrap(x509.HostnameError{Host: "x"}), "the TLS certificate does not match the host", false},
+		{"other invalid", wrap(x509.CertificateInvalidError{Reason: x509.NotAuthorizedToSign}), "the TLS certificate could not be verified", false},
+		{"bare verification error", &tls.CertificateVerificationError{Err: errors.New("x")}, "the TLS certificate could not be verified", false},
+	}
+	for _, tc := range cases {
+		got := client.TLSHintForTest(tc.err).Error()
+		if !strings.Contains(got, tc.want) {
+			t.Errorf("%s: %q lacks %q", tc.name, got, tc.want)
+		}
+		if has := strings.Contains(got, "--ca-file") || strings.Contains(got, "--insecure"); has != tc.advises {
+			t.Errorf("%s: flag advice = %v, want %v: %q", tc.name, has, tc.advises, got)
+		}
+	}
+	plain := errors.New("boom")
+	if client.TLSHintForTest(plain) != plain {
+		t.Error("a non-TLS error must pass unchanged")
 	}
 }

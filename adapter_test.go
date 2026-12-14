@@ -64,7 +64,7 @@ var ctHelpFlagRe = regexp.MustCompile(`(?m)^  --([a-z][a-z0-9-]*)(?: ([A-Z][A-Z0
 var (
 	// ctGlobalFlags are flags that exist outside the leaves (root --version).
 	// ADAPT
-	ctGlobalFlags = []string{"help", "version"}
+	ctGlobalFlags = []string{"help", "version", "insecure", "ca-file"} // the last two: added to every connecting leaf by dispatch (tls_test.go)
 	// ctCommonFlags are registered on every leaf but may be left off the root
 	// usage lines. ADAPT: none here.
 	ctCommonFlags = []string{}
@@ -84,7 +84,7 @@ var (
 func ctHelpBudget(path []string) int {
 	switch len(path) {
 	case 0:
-		return 1740 // 7c: comment add and label add|remove added 86 bytes over 1600; step 8: +40 for the default config path
+		return 1836 // 7c: comment add and label add|remove added 86 bytes over 1600; step 8: +40 for the default config path; step 9: +96 for stripped in four format lists, the page find rule and the --insecure/--ca-file line
 	case 1:
 		return 800
 	}

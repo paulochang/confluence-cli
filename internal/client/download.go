@@ -51,7 +51,7 @@ func (c *Client) OpenAttachment(pageID, attID string) (io.ReadCloser, error) {
 	hc.Timeout = downloadTimeout
 	resp, err := hc.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("confluence: GET %s: %w", path, err)
+		return nil, fmt.Errorf("confluence: GET %s: %w", path, tlsHint(err))
 	}
 	switch {
 	case resp.StatusCode >= 200 && resp.StatusCode < 300:
@@ -117,7 +117,7 @@ func (c *Client) openMedia(first *http.Request, loc string) (io.ReadCloser, erro
 		if errors.As(err, &ue) {
 			err = ue.Err // url.Error carries the full URL, query included
 		}
-		msg := err.Error()
+		msg := tlsHint(err).Error()
 		if u.RawQuery != "" {
 			msg = strings.ReplaceAll(msg, u.RawQuery, "")
 		}
