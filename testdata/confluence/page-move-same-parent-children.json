@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "id": "100061",
+      "status": "current",
+      "title": "Example Page 31",
+      "childPosition": 758,
+      "type": "page"
+    },
+    {
+      "id": "100065",
+      "status": "current",
+      "title": "Example Page 35",
+      "childPosition": 860,
+      "type": "page"
+    }
+  ],
+  "_links": {
+    "base": "https://example.atlassian.net/wiki"
+  }
+}

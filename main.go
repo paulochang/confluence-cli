@@ -39,6 +39,8 @@ Commands:
   page ancestors PAGE [--json]
   page create --title T (--space KEY | --parent PAGE) (--file F|-) [--format raw|markdown] [--live] [--apply] [--json]
   page update PAGE [--file F|-] [--format raw|markdown] [--title T] [--message M] [--expected-version N] [--apply] [--json]
+  page move PAGE (--parent|--before|--after PAGE) [--apply] [--json]
+  page delete PAGE... [--apply] [--json]
   comment list PAGE [--inline] [--limit 25] [--json]
   attachment list PAGE [--limit 50] [--json]
   attachment download (ID... | --page PAGE [--name GLOB]) [--dir DIR] [--dry-run] [--force] [--json]
@@ -99,6 +101,8 @@ type options struct {
 	method   string
 	body     optString
 	force    bool
+	before   string
+	after    string
 }
 
 // clientOptions are the TLS options of every client. Empty in production (the
@@ -150,6 +154,8 @@ var leaves = map[string]leafDef{
 	"page ancestors":      pageAncestorsLeaf,
 	"page create":         pageCreateLeaf,
 	"page update":         pageUpdateLeaf,
+	"page move":           pageMoveLeaf,
+	"page delete":         pageDeleteLeaf,
 	"comment list":        commentListLeaf,
 	"attachment list":     attachmentListLeaf,
 	"attachment download": attachmentDownloadLeaf,
@@ -174,6 +180,8 @@ var trailers = map[string]string{
 	"page ancestors":      pageAncestorsTrailer,
 	"page create":         pageCreateTrailer,
 	"page update":         pageUpdateTrailer,
+	"page move":           pageMoveTrailer,
+	"page delete":         pageDeleteTrailer,
 	"comment list":        commentListTrailer,
 	"attachment list":     attachmentListTrailer,
 	"attachment download": attachmentDownloadTrailer,

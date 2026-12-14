@@ -1,0 +1,6 @@
+$ cfl page delete 100065
+# exit 0
+# stdout
+would trash page 100065 "Example Page 35"
+# stderr
+dry run: add --apply to write

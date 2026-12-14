@@ -414,3 +414,63 @@ Confirmed, now with the info macro: when a macro arrives without them, the serve
 - A consequence of leaving `ac:macro-id` out: every save of a page with macros mints new macro ids (version churn is not an issue, but the stored body will differ). Fine for the hybrid.
 - Keep: `ac:task-id`, `ac:task-status` (elements, intact on the round trip; no `ac:task-uuid` was seen anywhere), `ac:ref` on `ac:inline-comment-marker` (dropping the marker silently orphans the comment: API still says open), `ri:*` attributes, `ac:name` (macro and parameter names), `ac:type`/`ac:breakout-*`/`data-layout` (layout), `colspan`/`rowspan`, `href`, `style`/`class` unless a later probe shows they are safe (7% of bytes, they hold widths and colours).
 - Open: `ac:breakout-mode/width`, `data-table-width`, `data-layout` removal was not probed (counts only). Editor-created live docs not probed. No `ac:task-uuid` available for testing. Stripped macros made the server rewrite `ac:macro-id`, so a page with `ac:macro-id` referenced elsewhere (a Jira macro, a synced block) was not tested.
+
+## Commit 7b probe (page move and delete)
+
+Second live WRITE probe, same playground folder in the personal space. Auth as before (classic token via `op run`, never printed). 43 requests: 20 GET, 6 POST (create), 11 PUT (all v1 `move`), 6 DELETE (trash); every write went to a page created in this probe. Sanitised placeholders: folder `100030`, space `100010`, homepage `100011`, created pages `100060` (A, with child), `100061` (B), `100062` (C), `100063` (live doc, under C), `100064` (T, trashed before use), `100065` (A1, child of A). Only A, B and A1 ever had a parent that was another probe page; nothing was moved outside the folder subtree.
+
+All six pages were trashed (not purged); a final GET of each shows `status: trashed`. The order of events: A, B, C, live doc, T created under the folder, A1 under A; T trashed; B moved around; A trashed with A1 still under it; the rest trashed at the end.
+
+| Question | Request | Answer |
+|---|---|---|
+| Move: status and body | PUT /wiki/rest/api/content/{B}/move/append/{A} (no body) | 200 `application/json`, body `{"pageId":"<moved id>"}` and nothing else (no version, no parent, no title). No redirect, no special headers. Fixture page-move.json. |
+| Does a move bump the version? | GET /pages/{B} before and after | No. `version.number` stays 1, same `createdAt`, same message. A move leaves no version. |
+| What does GET show after a move? | GET /pages/{B} | `parentId` = target, `parentType: "page"`, `position` changed (825 to 758), `status: current`. Fixture page-after-move.json. |
+| Append with a FOLDER as the target | PUT .../{B}/move/append/{folder} | 200, `{"pageId":...}`. Afterwards GET shows `parentType: "folder"`, `parentId` the folder, version still 1. So v1 accepts a folder as the append target and v2 is not needed. (`api describe PUT /wiki/api/v2/pages/{id}` lists `parentId` in the body, but it needs a full-body PUT and a version bump; not probed, not needed.) |
+| before/after a sibling with a DIFFERENT parent | PUT .../{B}/move/after/{A1} (A1 is under A, B under the folder) | 200. B's parent changed to A (`parentType: page`), position 1241 after A1 (860). The same with `before/{C}` moved B back under the folder (position 1163). So before/after both re-parent to the target's parent. |
+| append to the CURRENT parent | PUT .../{A1}/move/append/{A} (A1 already child of A, position 522 before B at 758) | 200, accepted, `{"pageId":...}`. It reorders: A1 position 522 to 860, i.e. it goes to the end (children list changed from [A1, B] to [B, A1]). Version unchanged (1). So it is NOT a no-op. Fixture page-move-same-parent-children.json (the order after). |
+| Move into its own descendant | PUT .../{A}/move/append/{A1} (A1 child of A) | 400. Fixture page-move-loop-400.json: `{"statusCode":400,"data":{"authorized":true,"valid":true,"errors":[],"successful":true},"message":"com.atlassian.confluence.api.service.exceptions.api.BadRequestException: Cannot move the content here as it creates a parent-child loop."}`. The error shape is the v1 one (`statusCode`, `data`, `message`), not v2 `errors[]`. |
+| Move onto itself | PUT .../{A}/move/append/{A} | 400, message `... BadRequestException: Invalid to perform any move operation where source is same as target`. Fixture page-move-self-400.json. |
+| Non-existent target | PUT .../{A}/move/append/999999999 | 404, message `... NotFoundException: The target content provided does not exist.` Fixture page-move-target-missing-404.json. |
+| Move a trashed page | PUT .../{T}/move/append/{C} (T trashed) | 404, message `... NotFoundException: The source content provided does not exist.` Fixture page-move-source-trashed-404.json. |
+| Move onto a trashed page | PUT .../{B}/move/append/{T} | 404, same text as a missing target (`The target content provided does not exist.`). Fixture page-move-target-trashed-404.json. |
+| Move a live doc | PUT .../{L}/move/append/{C} | 200, `{"pageId":...}`, same as a page. GET afterwards: `subtype: live`, version still 1, `parentType: page`, `parentId` = C. No difference. |
+| Delete a page that has a child | DELETE /pages/{A} while A1 is under A | 204, empty body. GET A: 200, `status: trashed`, `parentId/parentType/position: null`, `body: {}`. Fixture page-trashed-with-children.json. |
+| Where does the child end up? | GET /pages/{A1} | 200, `status: current` (NOT trashed), `parentId` = the folder (A's old parent), `parentType: folder`, `position` a large new value, version 1. So trashing a page moves its children up to the grandparent; they are not trashed. Fixture page-child-after-parent-trash.json. |
+| Other surprises | all | Move returns 200 (not 204); `Content-Type: application/json`; no `Location`; no `Set-Cookie` of note. Create returns 200 as in 7a. v1 errors carry no `errors[]` and no ids. The 404 for a missing source and for a missing target differ only in the message text. |
+
+### What this means for cfl
+
+- `page move`: success is `200 {"pageId":...}`; no version change, so cfl must not claim a new version. After a move a GET `/pages/{id}` shows the new `parentId`/`parentType`; use it to confirm if wanted, or trust the 200.
+- "Nothing to do" for `--parent P` when the page already has parent P is a cfl choice, not an API one: the API accepts it and reorders the page to the end of its siblings. A user who really wants "move to the end" has no other way, so the dry run should say `nothing to do: already a child of P` and that is a deliberate departure (document it; do not send the request). For `--before/--after X` the page's parent already equals X's parent and the position would change anyway, so never treat before/after as nothing-to-do unless the page is already directly before/after X (needs the children list; optional).
+- `--parent` may be a folder: v1 append accepts a folder id. The PAGE resolver gives 404 for a folder in `/pages`, so `--parent` (and the page-ref used for before/after targets, which must be a page or folder, unprobed for folders with before/after) needs the folder fallback via `/folders/{id}`, as already noted in 7a.
+- `--before/--after` take the target's parent (the page is re-parented), so the dry run should print the resulting parent: `would move X before Y (under parent Z)` and read Y's parent and type first.
+- Pre-flight checks worth doing in cfl to avoid the opaque v1 errors: source and target must be current (a trashed target or source is a 404 with the "does not exist" text, with no id in it), source must differ from the target, the target must not be a descendant of the source (v1 400 "parent-child loop"; ancestors of the target give the check for one extra GET, or let the server refuse and map the message). Map the v1 error `message` (strip the Java class prefix) into the cfl error text.
+- `page delete`: the 204 is empty, and a repeated DELETE gives 404 (7a), so "nothing to do" is the same GET-status check as before. Children are NOT deleted, they move up to the grandparent. The dry run therefore does not need a "children will be trashed" warning; it should say instead `would trash PAGE (N children move up to <grandparent>)`, where N comes from `direct-children`. Useful but optional, one extra GET.
+- Live docs move like pages; no special handling.
+
+### Fixtures saved
+
+All under testdata/confluence/. Ids: folder `100030`, space `100010`/`EX`, homepage `100011`, pages `100060` (A), `100061` (B), `100065` (A1); titles `Example Page 30` (A), `31` (B), `35` (A1); host `example.atlassian.net`; author/owner the usual placeholder; tiny links dummy; dates kept as read.
+
+| File | From | Sanitised how |
+|---|---|---|
+| page-move.json | 200 of a move | id |
+| page-move-loop-400.json | A append A1 | none needed (no id in the body) |
+| page-move-self-400.json | A append A | none needed |
+| page-move-target-missing-404.json | append to a non-existent id | none needed |
+| page-move-source-trashed-404.json | move of a trashed page | none needed |
+| page-move-target-trashed-404.json | append onto a trashed page | none needed |
+| page-after-move.json | GET B after the move under A | ids, title, host, account, tiny link |
+| page-move-same-parent-children.json | GET direct-children of A after append of A1 to A | ids, titles, host |
+| page-trashed-with-children.json | GET of A after DELETE | ids, title, host, account, tiny link |
+| page-child-after-parent-trash.json | GET of A1 after A was trashed | same |
+
+Leak check (new fixtures and this section): grep for the real site host, the real account id, the real folder, page and space ids (folder, the existing named page, all six created ids), the account and user name, the personal space key and the probe title prefix: no matches.
+
+### Open items
+
+- Cross-space move (target in another space) not probed, per the safety limits (it would need a page outside the playground). The `PUT .../move` doc does not say; treat as unknown and let the server's error through.
+- before/after with a FOLDER as the target not probed (only append).
+- Moving to a page under a live doc, `position` semantics beyond ordering (values are large, not dense), and whether v1 move requires the `X-Atlassian-Token` header (it was not sent and worked) are not further explored.
+- Permission errors (403) on move/delete not probed.

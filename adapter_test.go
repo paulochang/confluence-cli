@@ -83,7 +83,7 @@ var (
 func ctHelpBudget(path []string) int {
 	switch len(path) {
 	case 0:
-		return 1500
+		return 1600 // 7b: page move and page delete added two lines
 	case 1:
 		return 800
 	}
@@ -174,6 +174,27 @@ func ctLeafList() []ctLeaf {
 			Kind:      "write",
 			JSON:      true,
 			Golden:    true,
+		},
+		{
+			Path:      []string{"page", "move"},
+			FlagSet:   func() *flag.FlagSet { return ctFlagSetOf("page move") },
+			MinArgs:   1,
+			MaxArgs:   1,
+			Args:      []string{"100065"}, // probe page under folder 100030
+			WriteArgs: []string{"--after", "100061"},
+			Kind:      "write",
+			JSON:      true,
+			Golden:    true,
+		},
+		{
+			Path:    []string{"page", "delete"},
+			FlagSet: func() *flag.FlagSet { return ctFlagSetOf("page delete") },
+			MinArgs: 1,
+			MaxArgs: -1,
+			Args:    []string{"100065"},
+			Kind:    "write",
+			JSON:    true,
+			Golden:  true,
 		},
 		{
 			Path:    []string{"comment", "list"},
@@ -366,6 +387,12 @@ type ctOpts struct {
 	race           string
 	putStale       bool
 	pageStatus     string // GET /pages/100003 answers this status instead of current
+
+	// page move and delete: moveErr makes PUT .../move/... answer a real v1 refusal
+	// (loop, self, source, target, targettrashed); deleteRace answers DELETE /pages/{id}
+	// with the 404 of a trashed page and shows the page as trashed from then on.
+	moveErr    string
+	deleteRace bool
 }
 
 const ctGoodToken = "good-token-1234"
@@ -417,11 +444,12 @@ type ctFake struct {
 	bodies       []string // "POST /path body" of every request that had a body
 	mu           sync.Mutex
 	raced        bool
+	gone         map[string]bool // deleteRace: pages that read as trashed now
 }
 
 func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 	t.Helper()
-	f := &ctFake{opts: opts}
+	f := &ctFake{opts: opts, gone: map[string]bool{}}
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.work.Add(1)
 		body, _ := io.ReadAll(r.Body)
@@ -453,6 +481,18 @@ func newCtFake(t *testing.T, opts ctOpts) *ctFake {
 			f.opts.download(w, r)
 		case r.Method == "POST" && r.URL.Path == "/wiki/api/v2/pages":
 			f.createPage(t, w, body)
+		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/rest/api/content/") && strings.Contains(r.URL.Path, "/move/"):
+			f.movePage(t, w)
+		case r.Method == "DELETE" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/"):
+			if f.opts.deleteRace {
+				f.mu.Lock()
+				f.gone[strings.TrimPrefix(r.URL.Path, "/wiki/api/v2/pages/")] = true
+				f.mu.Unlock()
+				w.WriteHeader(404)
+				w.Write(ctFixture(t, "page-delete-again-404.json"))
+				return
+			}
+			w.WriteHeader(204)
 		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/") && strings.HasSuffix(r.URL.Path, "/title"):
 			w.Write(ctFixture(t, "page-title.json"))
 		case r.Method == "PUT" && strings.HasPrefix(r.URL.Path, "/wiki/api/v2/pages/"):
@@ -561,6 +601,8 @@ var ctPageFixtures = map[string]string{
 	"100003": "page-storage-1.json", "100005": "page-storage-2.json",
 	"100007": "page-storage-3.json", "100009": "page-live.json",
 	"100032": "page-trashed.json", "100033": "page-live-get.json", // trashed page; live doc at version 1
+	// the 7b probe: a page under page 100060 (space 100010), a page under folder 100030
+	"100061": "page-after-move.json", "100065": "page-child-after-parent-trash.json",
 }
 
 func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id string) {
@@ -569,6 +611,12 @@ func (f *ctFake) page(t *testing.T, w http.ResponseWriter, r *http.Request, id s
 		t.Errorf("page read with body-format=%s: %s", bf, r.URL.RequestURI())
 	}
 	if name, ok := ctPageFixtures[id]; ok {
+		f.mu.Lock()
+		gone := f.gone[id]
+		f.mu.Unlock()
+		if gone {
+			name = "page-trashed.json"
+		}
 		raw := ctFixture(t, name)
 		if f.opts.bigPage && id == "100003" {
 			var p map[string]any
@@ -729,4 +777,25 @@ func (f *ctFake) createPage(t *testing.T, w http.ResponseWriter, body []byte) {
 		return
 	}
 	w.Write(ctFixture(t, "page-create.json"))
+}
+
+// movePage serves PUT /wiki/rest/api/content/{id}/move/{position}/{target}: the
+// real answer, or under opts.moveErr one of the real v1 refusals.
+func (f *ctFake) movePage(t *testing.T, w http.ResponseWriter) {
+	refusals := map[string]struct {
+		status  int
+		fixture string
+	}{
+		"loop":          {400, "page-move-loop-400.json"},
+		"self":          {400, "page-move-self-400.json"},
+		"source":        {404, "page-move-source-trashed-404.json"},
+		"target":        {404, "page-move-target-missing-404.json"},
+		"targettrashed": {404, "page-move-target-trashed-404.json"},
+	}
+	if e, ok := refusals[f.opts.moveErr]; ok {
+		w.WriteHeader(e.status)
+		w.Write(ctFixture(t, e.fixture))
+		return
+	}
+	w.Write(ctFixture(t, "page-move.json"))
 }

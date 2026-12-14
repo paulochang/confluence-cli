@@ -21,6 +21,7 @@ import (
 var ctSubPages = map[string]bool{
 	"100001": true, "100003": true, "100005": true, "100007": true,
 	"100009": true, "100011": true, "100031": true,
+	"100061": true, "100065": true, // page move and delete
 }
 
 const ctUnknownAuthor = "557058:00000000-0000-0000-0000-000000000002"
@@ -57,6 +58,8 @@ func (f *ctFake) pageSub(t *testing.T, w http.ResponseWriter, r *http.Request, i
 				ctRaw(`{"id":"100041","status":"current","title":"Example Folder","childPosition":5,"type":"folder"}`))
 		case "100001":
 			all = ctResults(t, "children-direct.json")
+		case "100061": // made up: the probe's children list of its parent, reused as this page's children
+			all = ctResults(t, "page-move-same-parent-children.json")
 		}
 	case "descendants":
 		depth, err := strconv.Atoi(q.Get("depth"))

@@ -47,7 +47,10 @@ type pageDoc struct {
 	Status  string `json:"status"`
 	SpaceID string `json:"spaceId"`
 	Subtype string `json:"subtype"` // absent on a normal page, "live" on a live doc
-	Version struct {
+	// ParentID is a page or a folder (ParentType says which); empty for a top-level page.
+	ParentID   string `json:"parentId"`
+	ParentType string `json:"parentType"`
+	Version    struct {
 		Number    int    `json:"number"`
 		CreatedAt string `json:"createdAt"`
 	} `json:"version"`

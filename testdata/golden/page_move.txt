@@ -1,0 +1,6 @@
+$ cfl page move 100065 --after 100061
+# exit 0
+# stdout
+would move page 100065 "Example Page 35" after 100061 (under 100060)
+# stderr
+dry run: add --apply to write

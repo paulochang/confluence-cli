@@ -1,0 +1,29 @@
+{
+  "authorId": "557058:00000000-0000-0000-0000-000000000000",
+  "parentType": "folder",
+  "parentId": "100030",
+  "ownerId": "557058:00000000-0000-0000-0000-000000000000",
+  "createdAt": "2026-12-14T17:56:21.058Z",
+  "lastOwnerId": null,
+  "version": {
+    "number": 1,
+    "message": "",
+    "minorEdit": false,
+    "authorId": "557058:00000000-0000-0000-0000-000000000000",
+    "createdAt": "2026-12-14T17:56:21.058Z",
+    "ncsStepVersion": "1"
+  },
+  "position": 815704807,
+  "spaceId": "100010",
+  "body": {},
+  "status": "current",
+  "title": "Example Page 35",
+  "id": "100065",
+  "_links": {
+    "editui": "/spaces/EX/pages/edit-v2/100065",
+    "webui": "/spaces/EX/pages/100065/Example+Page+35",
+    "edituiv2": "/spaces/EX/pages/edit-v2/100065",
+    "tinyui": "/x/AAAA",
+    "base": "https://example.atlassian.net/wiki"
+  }
+}
