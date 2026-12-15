@@ -94,7 +94,7 @@ func TestSpaceListUsageErrorsDoNoWork(t *testing.T) {
 
 func TestSpaceListAuthFailureNamesTheSourceNotTheToken(t *testing.T) {
 	r := ctRunFull(t, ctOpts{}, "wrong-token-9876", "space", "list")
-	want := "error: confluence: HTTP 403: the account has no Confluence access on this site, or the token lacks Confluence scopes (run `cfl check`) (token from CONFLUENCE_TOKEN (no keychain login))\n"
+	want := "error: confluence: HTTP 403: login refused: the email or API token is wrong, or the account or token has no Confluence access (the site answers both the same way) (token from CONFLUENCE_TOKEN (no keychain login))\n"
 	if r.Code != 1 || r.Stdout != "" || r.Stderr != want {
 		t.Errorf("exit %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
 	}

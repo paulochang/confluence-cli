@@ -121,7 +121,7 @@ func TestErrorFixtures(t *testing.T) {
 	kc := config.Config{TokenSource: config.SourceKeychain}
 	// 403 "caller cannot access Confluence" (real body, v1 and v2 refusal)
 	err := get(errClient(t, 403, fixture(t, "error-403-cannot-access.json"), kc), "/wiki/rest/api/user/current")
-	want := "confluence: HTTP 403: the account has no Confluence access on this site, or the token lacks Confluence scopes (run `cfl check`) (token from keychain (cfl login))"
+	want := "confluence: HTTP 403: login refused: the email or API token is wrong, or the account or token has no Confluence access (the site answers both the same way) (token from keychain (cfl login))"
 	if err == nil || err.Error() != want {
 		t.Errorf("403:\n got %v\nwant %s", err, want)
 	}
@@ -415,7 +415,7 @@ func TestGatewayFailureRoutesBackToTheSite(t *testing.T) {
 			c := newClientCfg(t, config.Config{URL: site.URL, TokenSource: config.SourceKeychain})
 			err := get(c, "/wiki/rest/api/user/current")
 			// the site's own refusal is reported, not the gateway's
-			if err == nil || err.Error() != "confluence: HTTP 403: the account has no Confluence access on this site, or the token lacks Confluence scopes (run `cfl check`) (token from keychain (cfl login))" {
+			if err == nil || err.Error() != "confluence: HTTP 403: login refused: the email or API token is wrong, or the account or token has no Confluence access (the site answers both the same way) (token from keychain (cfl login))" {
 				t.Errorf("err = %v", err)
 			}
 			if c.Gateway() || c.Base() != site.URL {

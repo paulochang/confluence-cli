@@ -92,7 +92,7 @@ type Error struct {
 
 const (
 	cannotAccessMarker = "cannot access Confluence"
-	cannotAccessHint   = "the account has no Confluence access on this site, or the token lacks Confluence scopes (run `cfl check`)"
+	cannotAccessHint   = "login refused: the email or API token is wrong, or the account or token has no Confluence access (the site answers both the same way)"
 	notFoundMsg        = "not found or not visible to this account"
 	credentialsHint    = "unauthorized (check the email and token)"
 )

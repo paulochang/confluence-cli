@@ -279,7 +279,7 @@ func TestAPIErrorPaths(t *testing.T) {
 		want   string
 	}{
 		{"404", 404, `{"errors":[{"status":404,"code":"NOT_FOUND","title":"Not Found","detail":null}]}`, "error: confluence: HTTP 404: not found or not visible to this account\n"},
-		{"403", 403, `{"statusCode":403,"message":"Request rejected because caller cannot access Confluence"}`, "error: confluence: HTTP 403: the account has no Confluence access on this site, or the token lacks Confluence scopes (run `cfl check`) (token from CONFLUENCE_TOKEN (no keychain login))\n"},
+		{"403", 403, `{"statusCode":403,"message":"Request rejected because caller cannot access Confluence"}`, "error: confluence: HTTP 403: login refused: the email or API token is wrong, or the account or token has no Confluence access (the site answers both the same way) (token from CONFLUENCE_TOKEN (no keychain login))\n"},
 		{"400 v1 java class", 400, `{"statusCode":400,"message":"com.atlassian.confluence.api.service.exceptions.BadRequestException: Bad cql"}`, "error: confluence: HTTP 400: Bad cql\n"},
 		{"500", 500, `{"message":"boom"}`, "error: confluence: HTTP 500: boom\n"},
 		{"500 html", 502, `<html><head><title>Bad Gateway</title></head></html>`, "error: confluence: HTTP 502: Bad Gateway\n"},
