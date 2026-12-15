@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-15)
 
 - macOS installer and setup app: `scripts/package-macos.sh` builds `cfl-VERSION.dmg` with `Install cfl VERSION.pkg` (a universal `cfl` in `/usr/local/bin`, **Confluence Setup** in `/Applications`, and the skill as a Claude Code plugin under `/usr/local/share/cfl/claude-plugin`) and `README.txt`, plus `cfl-VERSION.plugin` and `cfl-skill-VERSION.zip` for a manual upload to the Claude app. Confluence Setup takes the site, the email and an Atlassian API token, runs `cfl check` with them before `cfl login` saves them, shows the CLI's own `error:` text, and installs or updates the plugin in Claude Code. Signing and notarization are optional and come from the environment; `UNSIGNED=1` forces an unsigned test build. `scripts/release.sh` now runs the macOS package script and tags with the changelog section as the message. Replaces `scripts/package.sh`.
 - Scaffold of the `cfl` Confluence Cloud CLI: `cfl --help`, `cfl help`, `cfl -h` at every level, `cfl --version` and `cfl version`. The Confluence commands follow docs/plan.md.
